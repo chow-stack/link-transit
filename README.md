@@ -15,11 +15,11 @@ Bloomington Transit and IU Campus Bus on one map, with real-time arrivals, servi
 
 <br>
 
-<img src=".github/assets/1-map.jpg" width="18%" alt="Every bus in town, on one live map">
-<img src=".github/assets/2-stop.jpg" width="18%" alt="Know when your bus arrives">
-<img src=".github/assets/3-search.jpg" width="18%" alt="Find the stop nearest you">
-<img src=".github/assets/4-routes.jpg" width="18%" alt="Show only the routes you ride">
-<img src=".github/assets/5-alert.jpg" width="18%" alt="Never miss your bus">
+<img src=".github/assets/1-map.jpg" width="17%" alt="Every bus in town, on one live map">
+<img src=".github/assets/2-stop.jpg" width="17%" alt="Know when your bus arrives">
+<img src=".github/assets/3-search.jpg" width="17%" alt="Find the stop nearest you">
+<img src=".github/assets/4-routes.jpg" width="17%" alt="Show only the routes you ride">
+<img src=".github/assets/5-alert.jpg" width="17%" alt="Never miss your bus">
 
 </div>
 
