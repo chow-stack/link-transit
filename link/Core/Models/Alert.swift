@@ -10,6 +10,13 @@ struct Alert: Identifiable, Codable, Equatable, Hashable {
     let severityLevel: SeverityLevel
     let activePeriods: [ActivePeriod]
     let url: String?
+    /// `TransitAgency.id` of the feed this alert came from. `nil` in alerts
+    /// cached by an older app version; those are Bloomington Transit.
+    let agencyId: String?
+
+    var agency: TransitAgency? {
+        TransitAgency.agency(id: agencyId ?? TransitAgency.bloomingtonTransit.id)
+    }
     
     /// Whether the alert is currently active based on active periods
     var isActive: Bool {
@@ -62,7 +69,8 @@ struct Alert: Identifiable, Codable, Equatable, Hashable {
 /// Extension to parse from GTFS-realtime protobuf
 extension Alert {
     /// Initialize from TransitRealtime_Alert protobuf message
-    init?(from gtfsAlert: TransitRealtime_Alert, id: String) {
+    /// `id` should already be unique across agencies (namespaced).
+    init?(from gtfsAlert: TransitRealtime_Alert, id: String, agencyId: String) {
         // Extract header text
         guard gtfsAlert.hasHeaderText,
               !gtfsAlert.headerText.translation.isEmpty,
@@ -71,6 +79,7 @@ extension Alert {
         }
         
         self.id = id
+        self.agencyId = agencyId
         self.headerText = firstTranslation.text
         
         // Extract description text

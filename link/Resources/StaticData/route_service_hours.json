@@ -223,23 +223,23 @@
     "service_hours": {
       "monday": {
         "start": "07:10",
-        "end": "22:46"
+        "end": "22:57"
       },
       "tuesday": {
         "start": "07:10",
-        "end": "22:46"
+        "end": "22:57"
       },
       "wednesday": {
         "start": "07:10",
-        "end": "22:46"
+        "end": "22:57"
       },
       "thursday": {
         "start": "07:10",
-        "end": "22:46"
+        "end": "22:57"
       },
       "friday": {
         "start": "07:10",
-        "end": "22:46"
+        "end": "22:57"
       },
       "saturday": {
         "start": "07:30",
@@ -461,6 +461,252 @@
       "sunday": {
         "start": "08:10",
         "end": "17:10"
+      }
+    }
+  },
+  {
+    "route_id": "iu:7",
+    "service_hours": {
+      "monday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "tuesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "wednesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "thursday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "friday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "saturday": {
+        "start": "07:45",
+        "end": "19:40"
+      },
+      "sunday": {
+        "start": "07:45",
+        "end": "19:40"
+      }
+    }
+  },
+  {
+    "route_id": "iu:2",
+    "service_hours": {
+      "monday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "tuesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "wednesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "thursday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "friday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "saturday": null,
+      "sunday": null
+    }
+  },
+  {
+    "route_id": "iu:8",
+    "service_hours": {
+      "monday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "tuesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "wednesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "thursday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "friday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "saturday": {
+        "start": "12:30",
+        "end": "18:45"
+      },
+      "sunday": {
+        "start": "12:30",
+        "end": "18:45"
+      }
+    }
+  },
+  {
+    "route_id": "iu:10",
+    "service_hours": {
+      "monday": {
+        "start": "07:30",
+        "end": "22:00"
+      },
+      "tuesday": {
+        "start": "07:30",
+        "end": "22:00"
+      },
+      "wednesday": {
+        "start": "07:30",
+        "end": "22:00"
+      },
+      "thursday": {
+        "start": "07:30",
+        "end": "22:00"
+      },
+      "friday": {
+        "start": "07:30",
+        "end": "22:00"
+      },
+      "saturday": null,
+      "sunday": null
+    }
+  },
+  {
+    "route_id": "iu:25",
+    "service_hours": {
+      "monday": {
+        "start": "07:30",
+        "end": "19:50"
+      },
+      "tuesday": {
+        "start": "07:30",
+        "end": "19:50"
+      },
+      "wednesday": {
+        "start": "07:30",
+        "end": "19:50"
+      },
+      "thursday": {
+        "start": "07:30",
+        "end": "19:50"
+      },
+      "friday": {
+        "start": "07:30",
+        "end": "19:50"
+      },
+      "saturday": {
+        "start": "07:30",
+        "end": "19:50"
+      },
+      "sunday": {
+        "start": "07:30",
+        "end": "19:50"
+      }
+    }
+  },
+  {
+    "route_id": "iu:34",
+    "service_hours": {
+      "monday": {
+        "start": "07:28",
+        "end": "22:00"
+      },
+      "tuesday": {
+        "start": "07:28",
+        "end": "22:00"
+      },
+      "wednesday": {
+        "start": "07:28",
+        "end": "22:00"
+      },
+      "thursday": {
+        "start": "07:28",
+        "end": "22:00"
+      },
+      "friday": {
+        "start": "07:28",
+        "end": "22:00"
+      },
+      "saturday": {
+        "start": "12:27",
+        "end": "19:37"
+      },
+      "sunday": {
+        "start": "12:27",
+        "end": "19:37"
+      }
+    }
+  },
+  {
+    "route_id": "iu:35_",
+    "service_hours": {
+      "monday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "tuesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "wednesday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "thursday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "friday": {
+        "start": "07:25",
+        "end": "22:00"
+      },
+      "saturday": null,
+      "sunday": null
+    }
+  },
+  {
+    "route_id": "iu:33",
+    "service_hours": {
+      "monday": {
+        "start": "01:00",
+        "end": "01:30"
+      },
+      "tuesday": {
+        "start": "01:00",
+        "end": "01:30"
+      },
+      "wednesday": {
+        "start": "01:00",
+        "end": "01:30"
+      },
+      "thursday": {
+        "start": "01:00",
+        "end": "01:30"
+      },
+      "friday": {
+        "start": "01:00",
+        "end": "01:30"
+      },
+      "saturday": {
+        "start": "01:00",
+        "end": "01:30"
+      },
+      "sunday": {
+        "start": "01:00",
+        "end": "01:30"
       }
     }
   }

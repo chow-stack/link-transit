@@ -204,30 +204,56 @@ class AlertsService {
             isLoading = false
         }
         
-        do {
-            let fetchedAlerts = try await fetchAndParseAlerts()
-            
-            // Update alerts and cache
-            self.alerts = fetchedAlerts
-            self.lastFetchTime = Date()
-            self.hasError = false
-            
-            // Cache alerts
-            cacheAlerts(fetchedAlerts)
-            
-        } catch {
-            print("Error fetching alerts: \(error)")
-            self.hasError = true
-            
-            // Keep existing alerts on error
+        // Fetch every agency in parallel. An agency that fails keeps its
+        // previous alerts, so one bad feed never clears the other's alerts.
+        let session = self.session
+        let results = await withTaskGroup(of: (String, Result<[Alert], Error>).self) { group in
+            for agency in APIConfig.agencies {
+                group.addTask {
+                    do {
+                        return (agency.id, .success(try await Self.fetchAndParseAlerts(for: agency, session: session)))
+                    } catch {
+                        return (agency.id, .failure(error))
+                    }
+                }
+            }
+            var results: [String: Result<[Alert], Error>] = [:]
+            for await (agencyId, result) in group { results[agencyId] = result }
+            return results
         }
+
+        var merged: [Alert] = []
+        var failures = 0
+        for agency in APIConfig.agencies {
+            switch results[agency.id] {
+            case .success(let agencyAlerts):
+                merged += agencyAlerts
+            case .failure(let error):
+                failures += 1
+                print("Error fetching \(agency.shortName) alerts: \(error)")
+                merged += alerts.filter { $0.agency?.id == agency.id }
+            case nil:
+                failures += 1
+            }
+        }
+
+        // Keep existing alerts when every feed failed.
+        if failures == APIConfig.agencies.count {
+            hasError = true
+            return
+        }
+        alerts = merged
+        lastFetchTime = Date()
+        hasError = failures > 0
+        cacheAlerts(merged)
     }
     
-    /// Fetch and parse alerts from Protocol Buffer feed
-    private func fetchAndParseAlerts() async throws -> [Alert] {
-        guard let url = URL(string: APIConfig.alertsFeedURL) else {
-            throw NetworkError.invalidURL
-        }
+    /// Fetch and parse one agency's alerts from its Protocol Buffer feed
+    nonisolated private static func fetchAndParseAlerts(
+        for agency: TransitAgency,
+        session: URLSession
+    ) async throws -> [Alert] {
+        let url = agency.alertsURL
         
         let (data, response) = try await session.data(from: url)
         
@@ -245,7 +271,11 @@ class AlertsService {
         // Extract alerts from feed entities
         let alerts = feedMessage.entity.compactMap { entity -> Alert? in
             guard entity.hasAlert else { return nil }
-            return Alert(from: entity.alert, id: entity.id)
+            return Alert(
+                from: entity.alert,
+                id: agency.idMapper.stringID(entity.id),
+                agencyId: agency.id
+            )
         }
         
         return alerts

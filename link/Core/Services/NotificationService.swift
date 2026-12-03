@@ -236,8 +236,14 @@ class NotificationService {
         // Cancel existing notifications for this stop
         await cancelNotificationsForStop(stopId)
         
-        // Get upcoming arrivals for this stop
-        let arrivals = await dataSyncService.stopTimesService.getUpcomingArrivals(for: stopId, maxArrivals: 10)
+        // Arrivals at every stop ID of this place: a merged stop is served
+        // by buses listed under any of its member IDs.
+        let arrivals: [Arrival]
+        if let group = dataSyncService.unifiedStop(for: stopId) {
+            arrivals = await dataSyncService.upcomingArrivals(at: group, perMember: 10)
+        } else {
+            arrivals = await dataSyncService.stopTimesService.getUpcomingArrivals(for: stopId, maxArrivals: 10)
+        }
         
         // Filter arrivals for enabled routes
         let relevantArrivals = arrivals.filter { arrival in

@@ -5,64 +5,63 @@ struct AlertsBannerView: View {
     let onTap: () -> Void
     let onDismiss: () -> Void
     
-    // Persistent dismissal state using UserDefaults to survive view recreations
-    @AppStorage("alerts_banner_local_dismissed") private var isLocallyDismissed = false
+    /// Whether the banner is on screen. Decided once per new set of
+    /// alerts, never while drawing: `shouldShowBanner()` records that the
+    /// banner was shown, so calling it from `body` used up the one showing
+    /// before any alerts had loaded.
+    @State private var isShowing = false
     @State private var autoDismissTask: Task<Void, Never>?
     @State private var dragOffset: CGFloat = 0
-    
+
     var body: some View {
         Group {
-            if alertsService.shouldShowBanner() && !isLocallyDismissed {
+            if isShowing && hasActiveAlerts {
                 bannerContent
-                    .onAppear {
-                        // When banner appears and should show, ensure local state allows it
-                        startAutoDismiss()
-                    }
-                    .onDisappear {
-                        cancelAutoDismiss()
-                    }
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .top).combined(with: .opacity),
-                        removal: .move(edge: .top).combined(with: .opacity)
-                    ))
+                    .onAppear(perform: startAutoDismiss)
+                    .onDisappear(perform: cancelAutoDismiss)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .onChange(of: alertsService.shouldShowBanner()) { oldValue, newValue in
-            // Reset local dismissal when service indicates banner should show (new alerts/new day)
-            if newValue && !oldValue {
-                isLocallyDismissed = false
+        // Only real alerts earn a banner. "No alerts" is not news; the
+        // alerts control on the map already says it.
+        .onChange(of: activeAlerts.map(\.id), initial: true) { _, ids in
+            guard !ids.isEmpty else {
+                isShowing = false
+                return
+            }
+            if !isShowing && alertsService.shouldShowBanner() {
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) {
+                    isShowing = true
+                }
             }
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.75), value: alertsService.shouldShowBanner() && !isLocallyDismissed)
     }
-    
+
     // MARK: - Auto Dismiss Logic
     
     private func startAutoDismiss() {
         // Cancel any existing auto-dismiss task
         cancelAutoDismiss()
         
-        // Start new auto-dismiss task - 5 seconds as per Apple best practices for temporary notifications
+        // VoiceOver users need time to reach the banner; it stays until
+        // they dismiss it. Everyone else gets 8 seconds, enough to read a
+        // two-line headline while walking.
+        guard !UIAccessibility.isVoiceOverRunning else { return }
         autoDismissTask = Task {
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(8))
             
-            if !Task.isCancelled && !isLocallyDismissed {
-                await MainActor.run {
-                    // Trigger haptic feedback for dismissal
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
-                    
-                    dismissBanner()
-                }
+            if !Task.isCancelled && isShowing {
+                // No haptic: the rider did not touch anything.
+                await MainActor.run { dismissBanner() }
             }
         }
     }
     
-    /// Dismiss the banner with animation
-    /// Persists dismissal state to prevent reappearing on view recreation
+    /// Hides the banner and records these alerts as seen, so they do not
+    /// come back until there is a new alert or a new day.
     private func dismissBanner() {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
-            isLocallyDismissed = true
+            isShowing = false
         }
         
         // Call onDismiss after a short delay to allow animation to complete
@@ -77,79 +76,67 @@ struct AlertsBannerView: View {
     }
     
     private var bannerContent: some View {
-        HStack(spacing: 12) {
-            // Icon
-            Image(systemName: iconName)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(iconColor)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(iconColor.opacity(0.15)))
+        HStack(alignment: .center, spacing: Space.md) {
+            Button(action: onTap) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+                    Image(systemName: topAlert?.level.icon ?? "exclamationmark.triangle.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(topAlert?.level.color ?? Color.statusWarning)
 
-            // Text content - tappable
-            Button {
-                onTap()
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(titleText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                    VStack(alignment: .leading, spacing: Space.xxs) {
+                        Text(topAlert?.headerText ?? "Service Alert")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
 
-                    if let subtitle = subtitleText {
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(subtitleText)
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
                             .lineLimit(1)
                     }
+
+                    Spacer(minLength: 0)
                 }
+                .contentShape(Rectangle())
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Shows all service alerts")
 
-            Spacer()
-
-            // Dismiss button
             Button {
-                // Trigger haptic feedback
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
-
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 cancelAutoDismiss()
                 dismissBanner()
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PlainButtonStyle())
+            .buttonStyle(.plain)
             .accessibilityLabel("Dismiss")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color("Background"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color("PrimaryAccent").opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.15), radius: 10, x: 0, y: 4)
+        .padding(.leading, Space.lg)
+        .padding(.vertical, Space.xs)
+        .floatingPanel()
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .offset(y: dragOffset)
         .gesture(
             DragGesture(minimumDistance: 10)
                 .onChanged { value in
-                    // Only allow upward swipe (dismiss gesture)
+                    // Only an upward swipe dismisses.
                     if value.translation.height < 0 {
                         dragOffset = value.translation.height
                     }
                 }
                 .onEnded { value in
-                    // If swiped up more than 50 points, dismiss
                     if value.translation.height < -50 {
-                        // Trigger haptic feedback
-                        let generator = UIImpactFeedbackGenerator(style: .light)
-                        generator.impactOccurred()
-                        
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         cancelAutoDismiss()
                         dismissBanner()
                     } else {
-                        // Spring back to original position
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                             dragOffset = 0
                         }
@@ -157,64 +144,26 @@ struct AlertsBannerView: View {
                 }
         )
     }
-    
-    // MARK: - Computed Properties
-    
+
+    // MARK: - Content
+
     private var activeAlerts: [Alert] {
-        alertsService.alerts.filter { $0.isActive }
+        alertsService.alerts.filter(\.isActive).sortedBySeverity()
     }
-    
-    private var hasActiveAlerts: Bool {
-        !activeAlerts.isEmpty
-    }
-    
-    private var iconName: String {
-        if hasActiveAlerts {
-            return activeAlerts.first?.severityLevel.icon ?? "exclamationmark.triangle.fill"
-        } else {
-            return "checkmark.circle.fill"
-        }
-    }
-    
-    private var iconColor: Color {
-        if hasActiveAlerts {
-            // Use severity to determine color - use theme colors where appropriate
-            switch activeAlerts.first?.severityLevel {
-            case .severe:
-                return Color("AlertRed")
-            case .warning:
-                return .orange // Semantic color for warnings
-            case .info, .unknown, .none:
-                return .yellow // Semantic color for info/warnings
-            }
-        } else {
-            return .green // Semantic color for success state
-        }
-    }
-    
-    private var titleText: String {
-        if hasActiveAlerts {
-            let count = activeAlerts.count
-            if count == 1 {
-                return activeAlerts.first?.headerText ?? "Service Alert"
-            } else {
-                return "Service Alerts"
-            }
-        } else {
-            return "No active alerts"
-        }
-    }
-    
-    private var subtitleText: String? {
-        if hasActiveAlerts {
-            let count = activeAlerts.count
-            if count > 1 {
-                return "+\(count - 1) more alert\(count - 1 == 1 ? "" : "s")"
-            } else {
-                return "Tap for details"
-            }
-        } else {
-            return "All systems operational"
+
+    private var hasActiveAlerts: Bool { !activeAlerts.isEmpty }
+
+    /// The banner leads with the most severe alert.
+    private var topAlert: Alert? { activeAlerts.first }
+
+    private var subtitleText: String {
+        let others = activeAlerts.count - 1
+        let agency = topAlert?.agency?.displayName
+        switch (others, agency) {
+        case (0, let agency?): return agency
+        case (0, nil): return "Tap for details"
+        case (let n, let agency?): return "\(agency) · \(n) more alert\(n == 1 ? "" : "s")"
+        case (let n, nil): return "\(n) more alert\(n == 1 ? "" : "s")"
         }
     }
 }

@@ -6,10 +6,13 @@ struct StopAnnotationView: View {
     let stop: Stop
     let routeColors: [Color]
     let routeShortNames: [String]
-    let onTap: () -> Void
+    /// Called with the tap's offset from the marker's center, so the map can
+    /// give the tap to a bus drawn under the stop.
+    let onTap: (CGSize) -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     private let markerSize: CGFloat = 18
+    private let tapArea: CGFloat = 34
 
     var body: some View {
         ZStack {
@@ -23,14 +26,14 @@ struct StopAnnotationView: View {
         }
         .frame(width: markerSize, height: markerSize)
         .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-        .frame(width: 34, height: 34)
+        .frame(width: tapArea, height: tapArea)
         .contentShape(Circle())
         // `.simultaneousGesture` (not `.gesture`/`Button`) so a touch that starts on a stop
         // doesn't claim exclusivity and block the map's own pinch/pan gesture recognizers.
         .simultaneousGesture(
-            TapGesture().onEnded {
+            SpatialTapGesture().onEnded { value in
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                onTap()
+                onTap(CGSize(width: value.location.x - tapArea / 2, height: value.location.y - tapArea / 2))
             }
         )
         .accessibilityAddTraits(.isButton)
@@ -42,7 +45,7 @@ struct StopAnnotationView: View {
     private var segmentedMarker: some View {
         if routeColors.count <= 1 {
             Circle()
-                .fill(routeColors.first ?? Color("PrimaryAccent"))
+                .fill(routeColors.first ?? Color.brand)
         } else {
             ZStack {
                 ForEach(routeColors.indices, id: \.self) { index in
@@ -90,19 +93,19 @@ private struct EqualPieSlice: SwiftUI.Shape {
                 stop: Stop(id: 1, name: "Single-route stop", lat: 0, lon: 0),
                 routeColors: [.red],
                 routeShortNames: ["1"],
-                onTap: {}
+                onTap: { _ in }
             )
             StopAnnotationView(
                 stop: Stop(id: 2, name: "Two-route stop", lat: 0, lon: 0),
                 routeColors: [.red, .blue],
                 routeShortNames: ["1", "6"],
-                onTap: {}
+                onTap: { _ in }
             )
             StopAnnotationView(
                 stop: Stop(id: 3, name: "Four-route stop", lat: 0, lon: 0),
                 routeColors: [.red, .blue, .green, .orange],
                 routeShortNames: ["1", "3E", "6", "9"],
-                onTap: {}
+                onTap: { _ in }
             )
         }
     }

@@ -1,237 +1,269 @@
 import SwiftUI
 
-/// Bottom sheet that displays full list of transit alerts
+/// The list of service alerts, opened from the alerts control on the map.
+/// One section per bus system, IU Campus Bus first; the most severe alert
+/// is on top. A row opens the full alert.
 struct AlertsDetailSheet: View {
     let alertsService: AlertsService
     @Environment(\.dismiss) private var dismiss
-    
+
     var body: some View {
         NavigationStack {
             Group {
                 if activeAlerts.isEmpty {
-                    emptyStateView
+                    ContentUnavailableView(
+                        "No Service Alerts",
+                        systemImage: "checkmark.circle",
+                        description: Text("IU Campus Bus and Bloomington Transit have no alerts right now.")
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.canvas)
                 } else {
                     alertsList
                 }
             }
             .navigationTitle("Service Alerts")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
                 }
             }
         }
+        // A solid sheet, not glass: glass is for controls (DESIGN.md).
+        .presentationBackground(Color.canvas)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
-    
-    // MARK: - Views
-    
+
     private var alertsList: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                ForEach(activeAlerts) { alert in
-                    AlertRow(alert: alert)
+        List {
+            ForEach(sections, id: \.agency.id) { section in
+                Section {
+                    ForEach(section.alerts) { alert in
+                        NavigationLink {
+                            AlertDetailView(alert: alert)
+                        } label: {
+                            AlertRow(alert: alert)
+                        }
+                    }
+                } header: {
+                    Text(section.agency.displayName)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 20)
         }
-        .background(Color("Background"))
+        .listStyle(.insetGrouped)
     }
-    
-    private var emptyStateView: some View {
-        ContentUnavailableView(
-            "No Active Alerts",
-            systemImage: "checkmark.circle.fill",
-            description: Text("All Bloomington Transit services are operating normally.")
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Background"))
-    }
-    
-    // MARK: - Computed Properties
-    
+
+    // MARK: - Data
+
     private var activeAlerts: [Alert] {
-        alertsService.alerts.filter { $0.isActive }
+        alertsService.alerts.filter(\.isActive)
+    }
+
+    private struct AgencySection {
+        let agency: TransitAgency
+        let alerts: [Alert]
+    }
+
+    /// IU Campus Bus first (most riders are students), then by severity.
+    private var sections: [AgencySection] {
+        let grouped = Dictionary(grouping: activeAlerts) { $0.agency?.id ?? TransitAgency.bloomingtonTransit.id }
+        return APIConfig.agencies
+            .sorted { lhs, _ in lhs.id == TransitAgency.iuCampusBus.id }
+            .compactMap { agency in
+                guard let alerts = grouped[agency.id], !alerts.isEmpty else { return nil }
+                return AgencySection(agency: agency, alerts: alerts.sortedBySeverity())
+            }
     }
 }
 
-/// Individual alert row in the list
+// MARK: - Row
+
+/// One alert in the list: severity icon, severity word, headline, and when.
 struct AlertRow: View {
     let alert: Alert
-    @State private var isExpanded = false
-    
-    private var expandAnimation: Animation { .spring(response: 0.4, dampingFraction: 0.78) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(expandAnimation) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    // Severity icon
-                    Image(systemName: alert.severityLevel.icon)
-                        .font(.callout.weight(.bold))
-                        .foregroundStyle(severityColor)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            Circle()
-                                .fill(severityColor.opacity(0.15))
-                        )
-                        .overlay(
-                            Circle()
-                                .stroke(severityColor.opacity(0.25), lineWidth: 1)
-                        )
+        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+            Image(systemName: alert.level.icon)
+                .foregroundStyle(alert.level.color)
+                .font(.body.weight(.semibold))
+                .accessibilityHidden(true)
 
-                    // Alert content
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(alert.severityLevel.displayName)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(severityColor)
-                            .textCase(.uppercase)
-                            .tracking(0.4)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(alert.kindText)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(alert.level.color)
 
-                        Text(alert.headerText)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                Text(alert.headerText)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(3)
 
-                    Spacer(minLength: 8)
-
-                    // Expand/collapse indicator
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.bold))
+                if let period = alert.periodText {
+                    Text(period)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
                 }
-                .padding(16)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PlainButtonStyle())
-            .accessibilityLabel("\(alert.severityLevel.displayName) alert, \(alert.headerText)")
-            .accessibilityHint(isExpanded ? "Double tap to hide details" : "Double tap to show details")
-            .accessibilityAddTraits(.isButton)
-
-            // Expanded content
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 14) {
-                    Divider()
-                        .overlay(severityColor.opacity(0.15))
-                        .padding(.horizontal, 16)
-
-                    // Description
-                    if !alert.descriptionText.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("Details", systemImage: "text.alignleft")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
-
-                            Text(alert.descriptionText)
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                        }
-                        .padding(.horizontal, 16)
-                    }
-
-                    // Active periods
-                    if !alert.activePeriods.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("Active period", systemImage: "calendar")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
-
-                            ForEach(Array(alert.activePeriods.enumerated()), id: \.offset) { index, period in
-                                Text(formatPeriod(period))
-                                    .font(.subheadline.weight(.medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-
-                    // URL link
-                    if let urlString = alert.url, let url = URL(string: urlString) {
-                        Link(destination: url) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.up.right")
-                                    .font(.caption.weight(.semibold))
-                                Text("More information")
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                            .foregroundStyle(Color("PrimaryAccent"))
-                            .padding(.horizontal, 16)
-                        }
-                    }
-                }
-                .padding(.bottom, 16)
-                .transition(
-                    .asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)).combined(with: .move(edge: .top)),
-                        removal: .opacity
-                    )
-                )
             }
         }
-        .appSheetCard(cornerRadius: 14)
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(severityColor.opacity(isExpanded ? 0.4 : 0.2), lineWidth: 1)
-        }
-        .animation(expandAnimation, value: isExpanded)
-        .clipped()
+        .padding(.vertical, Space.xxs)
+        .accessibilityElement(children: .combine)
     }
-    
-    // MARK: - Computed Properties
-    
-    private var severityColor: Color {
-        switch alert.severityLevel {
-        case .severe:
-            return Color("AlertRed")
-        case .warning:
-            return .orange // Semantic color for warnings
-        case .info:
-            return Color("PrimaryAccent")
-        case .unknown:
-            return .yellow // Semantic color for unknown state
+}
+
+// MARK: - Detail
+
+/// The full alert: what, when, the agency's full text, and its link.
+struct AlertDetailView: View {
+    let alert: Alert
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    Label(alert.kindText, systemImage: alert.level.icon)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(alert.level.color)
+
+                    Text(alert.headerText)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.primary)
+                }
+                .padding(.vertical, Space.xs)
+
+                if let agency = alert.agency {
+                    LabeledContent("Bus System", value: agency.displayName)
+                }
+                if let period = alert.periodText {
+                    LabeledContent("When", value: period)
+                }
+            }
+
+            if !alert.descriptionText.isEmpty {
+                Section("Details") {
+                    Text(alert.descriptionText)
+                        .font(.body)
+                        .textSelection(.enabled)
+                }
+            }
+
+            if let urlString = alert.url, let url = URL(string: urlString) {
+                Section {
+                    Link(destination: url) {
+                        Label("More Information", systemImage: "safari")
+                    }
+                } footer: {
+                    if let host = url.host() {
+                        Text("Opens \(host) in Safari.")
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(alert.kindText)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Shared helpers
+
+extension Alert.SeverityLevel {
+    /// One status color per meaning (DESIGN.md, The One Meaning Rule).
+    /// Info is neutral on purpose: info is not an alarm.
+    var color: Color {
+        switch self {
+        case .severe: Color.statusSevere
+        case .warning: Color.statusWarning
+        case .info, .unknown: Color.statusInfo
         }
     }
-    
-    // MARK: - Helper Methods
-    
-    private func formatPeriod(_ period: Alert.ActivePeriod) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        formatter.timeStyle = .short
-        
-        let start = period.start.map { formatter.string(from: $0) } ?? "Now"
-        let end = period.end.map { formatter.string(from: $0) } ?? "Ongoing"
-        
-        if period.start == nil && period.end == nil {
-            return "Ongoing"
-        } else if period.start == nil {
-            return "Until \(end)"
-        } else if period.end == nil {
-            return "From \(start)"
-        } else {
-            return "\(start) - \(end)"
+
+    /// Higher is more urgent.
+    var rank: Int {
+        switch self {
+        case .severe: 3
+        case .warning: 2
+        case .info: 1
+        case .unknown: 0
         }
+    }
+}
+
+extension Alert {
+    /// The feed's GTFS effect, normalized ("DETOUR", "detour" → "detour").
+    private var effectKey: String {
+        effect.lowercased().replacingOccurrences(of: "_", with: "")
+    }
+
+    /// The severity riders should see. Many feeds leave severity unset, so
+    /// an unknown severity is read from the effect: no service is severe;
+    /// detours, delays and moved stops are warnings (DESIGN.md); the rest
+    /// is info.
+    var level: SeverityLevel {
+        guard severityLevel == .unknown else { return severityLevel }
+        switch effectKey {
+        case "noservice": return .severe
+        case "detour", "significantdelays", "reducedservice", "modifiedservice", "stopmoved", "accessibilityissue":
+            return .warning
+        default: return .info
+        }
+    }
+
+    /// What kind of alert this is, in one or two words: "Detour",
+    /// "No Service". Falls back to the severity word.
+    var kindText: String {
+        switch effectKey {
+        case "noservice": "No Service"
+        case "detour": "Detour"
+        case "significantdelays": "Delays"
+        case "reducedservice": "Reduced Service"
+        case "modifiedservice": "Service Change"
+        case "additionalservice": "Extra Service"
+        case "stopmoved": "Stop Moved"
+        case "accessibilityissue": "Accessibility"
+        default: level == .info ? "Notice" : level.displayName
+        }
+    }
+
+    /// When the alert applies, in plain words. `nil` when the feed gives no
+    /// dates, so the row does not say "Ongoing" for every alert.
+    var periodText: String? {
+        let now = Date()
+        // The period that applies now, else the next one.
+        let period = activePeriods.first { ($0.start ?? .distantPast) <= now && now <= ($0.end ?? .distantFuture) }
+            ?? activePeriods.first
+        guard let period, period.start != nil || period.end != nil else { return nil }
+
+        let style = Date.FormatStyle(date: .abbreviated, time: .shortened)
+        switch (period.start, period.end) {
+        case let (start?, end?) where start > now:
+            return "\(start.formatted(style)) to \(end.formatted(style))"
+        case let (_, end?):
+            return "Until \(end.formatted(style))"
+        case let (start?, nil) where start > now:
+            return "Starts \(start.formatted(style))"
+        default:
+            return "Until further notice"
+        }
+    }
+}
+
+extension Array where Element == Alert {
+    /// Most severe first; the feed order is kept inside one severity.
+    func sortedBySeverity() -> [Alert] {
+        enumerated()
+            .sorted { lhs, rhs in
+                lhs.element.level.rank != rhs.element.level.rank
+                    ? lhs.element.level.rank > rhs.element.level.rank
+                    : lhs.offset < rhs.offset
+            }
+            .map(\.element)
     }
 }
 
 #Preview {
     AlertsDetailSheet(alertsService: AlertsService())
 }
-

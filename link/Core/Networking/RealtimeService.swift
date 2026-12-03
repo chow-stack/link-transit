@@ -10,10 +10,10 @@ actor RealtimeService {
         self.gtfsService = GTFSRealtimeService.shared
     }
     
-    /// Fetch real-time vehicle positions with caching
-    func fetchVehicles(forceRefresh: Bool = false) async throws -> [Vehicle] {
+    /// Fetch one agency's real-time vehicle positions with caching
+    func fetchVehicles(for agency: TransitAgency, forceRefresh: Bool = false) async throws -> VehicleFeedSnapshot {
         // Delegate to GTFS-realtime service which handles caching
-        return try await gtfsService.fetchVehicles(forceRefresh: forceRefresh)
+        return try await gtfsService.fetchVehicles(for: agency, forceRefresh: forceRefresh)
     }
     
     /// Check if service is available (always true for direct GTFS-RT feeds)

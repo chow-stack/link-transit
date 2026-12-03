@@ -11,8 +11,12 @@ class FavoriteStore {
     /// All favorites loaded from SwiftData
     private var allFavorites: [Favorite] = []
     
-    /// Whether to show only favorites in route filtering
-    var showFavoritesOnly: Bool = false
+    /// Whether to show only favorites in route filtering. Saved, so the
+    /// map looks the same after a relaunch.
+    var showFavoritesOnly: Bool = UserDefaults.standard.bool(forKey: FavoriteStore.favoritesOnlyKey) {
+        didSet { UserDefaults.standard.set(showFavoritesOnly, forKey: Self.favoritesOnlyKey) }
+    }
+    private static let favoritesOnlyKey = "showFavoritesOnly"
     private(set) var isInitialized = false
     private(set) var revision = 0
     

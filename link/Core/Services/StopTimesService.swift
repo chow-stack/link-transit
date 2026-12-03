@@ -57,6 +57,16 @@ final class StopTimesService {
     private let cacheTimeout: TimeInterval = 10.0 // Cache arrivals for 10 seconds
     private var latestTripUpdates: [String: TripUpdate]?
     private var latestTripUpdateGeneration: Date?
+    private var latestTripUpdateIds: Set<String> = []
+
+    /// Rider-facing stop names (the merged stop's name), for trip destinations.
+    private var stopNames: [Int: String] = [:]
+    /// Memoized `destination(forTripId:)`. Trips never change after `initialize()`.
+    private var destinationCache: [String: String] = [:]
+    /// Detour route ID -> its regular route ID ("WD" -> "W"). IU publishes a
+    /// detour copy of a route with the same trips and times as the regular
+    /// one, but only one of them runs.
+    private var regularRouteIdByDetour: [String: String] = [:]
     
     init() {}
     
@@ -66,9 +76,12 @@ final class StopTimesService {
         routes: [Route],
         trips: [Trip],
         serviceCalendar: GTFSServiceCalendarData,
-        preparedData: StopTimesPreparedData
+        preparedData: StopTimesPreparedData,
+        stopNames: [Int: String] = [:]
     ) {
         self.stopTimesData = stopTimesData
+        self.stopNames = stopNames
+        destinationCache.removeAll()
         self.routes = routes
         self.trips = trips
         
@@ -89,8 +102,140 @@ final class StopTimesService {
             Dictionary(uniqueKeysWithValues: exceptions.map { ($0.service_id, $0.exception_type) })
         }
         routesForStopCache.removeAll()
+        regularRouteIdByDetour = Self.detourTwins(in: routes)
+    }
+
+    /// Pairs each detour route with the regular route it copies: same bus
+    /// system, a long name that ends in "Detour", and the short name plus "D".
+    nonisolated static func detourTwins(in routes: [Route]) -> [String: String] {
+        var result: [String: String] = [:]
+        for detour in routes where detour.route_long_name.localizedCaseInsensitiveContains("detour")
+            && detour.route_short_name.count > 1
+            && detour.route_short_name.uppercased().hasSuffix("D") {
+            let baseName = String(detour.route_short_name.dropLast())
+            if let regular = routes.first(where: {
+                $0.agency_id == detour.agency_id && $0.route_short_name == baseName && $0.route_id != detour.route_id
+            }) {
+                result[detour.route_id] = regular.route_id
+            }
+        }
+        return result
+    }
+
+    /// One row per real bus. A detour trip and its regular twin due at the
+    /// same scheduled time are the same bus, so the rider sees it once. The
+    /// live one wins; with neither live, the regular route wins.
+    func mergingDetourTwins(_ arrivals: [Arrival]) -> [Arrival] {
+        guard !regularRouteIdByDetour.isEmpty else { return arrivals }
+        func isBetter(_ lhs: Arrival, than rhs: Arrival) -> Bool {
+            if lhs.isRealtime != rhs.isRealtime { return lhs.isRealtime }
+            let lhsDetour = regularRouteIdByDetour[lhs.routeId] != nil
+            let rhsDetour = regularRouteIdByDetour[rhs.routeId] != nil
+            if lhsDetour != rhsDetour { return !lhsDetour }
+            return lhs.arrivalTime < rhs.arrivalTime
+        }
+        var bestByKey: [String: Arrival] = [:]
+        var order: [String] = []
+        for arrival in arrivals {
+            let routeKey = regularRouteIdByDetour[arrival.routeId] ?? arrival.routeId
+            let key = "\(routeKey)|\(arrival.serviceDateKey)|\(arrival.scheduledTime)"
+            if let existing = bestByKey[key] {
+                if isBetter(arrival, than: existing) { bestByKey[key] = arrival }
+            } else {
+                order.append(key)
+                bestByKey[key] = arrival
+            }
+        }
+        // Show the kept bus as the regular route, so the stop has one W
+        // chip and one W row, never a W and a WD for the same bus.
+        return order.compactMap { bestByKey[$0] }
+            .map { arrival in
+                guard let regularId = regularRouteIdByDetour[arrival.routeId],
+                      let regular = routeLookup[regularId] else { return arrival }
+                return arrival.relabeled(as: regular)
+            }
+            .sorted { $0.arrivalTime < $1.arrivalTime }
+    }
+
+    /// Drops a detour route when its regular twin is in the list too: they
+    /// are the same buses, so the rider sees one chip.
+    func droppingDetourTwins(_ routes: [Route]) -> [Route] {
+        let ids = Set(routes.map(\.route_id))
+        return routes.filter { route in
+            guard let regular = regularRouteIdByDetour[route.route_id] else { return true }
+            return !ids.contains(regular)
+        }
+    }
+
+    /// Folds a detour route's schedule into its regular twin when both are
+    /// listed. A time both have (the same bus) shows once.
+    func foldingDetourTwins(_ schedule: [StopScheduleRoute]) -> [StopScheduleRoute] {
+        let ids = Set(schedule.map(\.id))
+        var folded: [String: [StopScheduleDestination]] = [:]
+        for route in schedule {
+            guard let regularId = regularRouteIdByDetour[route.id], ids.contains(regularId) else { continue }
+            let regularName = routeLookup[regularId]?.route_long_name
+            folded[regularId, default: []] += route.destinations.map { destination in
+                // A loop's card is named after its route: "W Route Detour"
+                // becomes "W Route", so the times join one card.
+                let name = destination.name == route.longName ? (regularName ?? destination.name) : destination.name
+                return StopScheduleDestination(id: "\(regularId)-\(name)", name: name, times: destination.times)
+            }
+        }
+        guard !folded.isEmpty else { return schedule }
+        return schedule.compactMap { route -> StopScheduleRoute? in
+            if let regularId = regularRouteIdByDetour[route.id], ids.contains(regularId) { return nil }
+            guard let extra = folded[route.id] else { return route }
+            var order: [String] = []
+            var times: [String: [StopScheduleTime]] = [:]
+            for destination in route.destinations + extra {
+                if times[destination.name] == nil { order.append(destination.name) }
+                times[destination.name, default: []] += destination.times
+            }
+            let destinations = order.map { name in
+                var seen = Set<String>()
+                let unique = (times[name] ?? [])
+                    .sorted { $0.date < $1.date }
+                    .filter { seen.insert($0.rawTime).inserted }
+                return StopScheduleDestination(id: "\(route.id)-\(name)", name: name, times: unique)
+            }
+            return StopScheduleRoute(
+                id: route.id, shortName: route.shortName, longName: route.longName,
+                colorHex: route.colorHex, destinations: destinations
+            )
+        }
     }
     
+    // MARK: - Trip direction
+
+    /// Where a trip goes, in rider words: "To Transit Center". "" for a
+    /// loop, which comes back where it started. GTFS headsigns here are often only "Inbound"
+    /// or "Outbound", which tells a rider nothing. A real headsign ("Leaving
+    /// Campus") is kept. Same rule as the bus sheet.
+    func destination(forTripId tripId: String) -> String {
+        if let cached = destinationCache[tripId] { return cached }
+        guard let trip = tripLookup[tripId] else { return "" }
+        let entries = stopTimesData[tripId] ?? []
+        let name = BusInfoViewModel.heading(
+            headsign: trip.trip_headsign,
+            firstStop: entries.first.flatMap { stopNames[$0.s] },
+            lastStop: entries.last.flatMap { stopNames[$0.s] },
+            fallback: trip.trip_headsign.isEmpty ? "" : trip.trip_headsign
+        )
+        destinationCache[tripId] = name
+        return name
+    }
+
+    /// True when this visit is where the trip ends. A rider can't board there,
+    /// and the same bus usually shows again as the next trip leaving that
+    /// stop, so the stop sheet would list one bus twice ("Towards Campus" and
+    /// "Leaving Campus"). For a loop, the first visit stays.
+    func isTripEnd(tripId: String, stopId: Int, arrivalTime: String) -> Bool {
+        guard let entries = stopTimesData[tripId], entries.count > 1,
+              let last = entries.last else { return false }
+        return last.s == stopId && last.a == arrivalTime
+    }
+
     /// Prepare the large reverse indexes away from the main actor.
     nonisolated static func prepare(
         stopTimesData: StopTimesData,
@@ -173,7 +318,8 @@ final class StopTimesService {
                   realtimeArrival.timeIntervalSince(now) >= -300,
                   let trip = tripLookup[tripId],
                   let route = routeLookup[trip.route_id],
-                  let scheduledEntry = stopTimesData[tripId]?.first(where: { $0.s == stopId }) else {
+                  let scheduledEntry = stopTimesData[tripId]?.first(where: { $0.s == stopId }),
+                  !isTripEnd(tripId: tripId, stopId: stopId, arrivalTime: scheduledEntry.a) else {
                 continue
             }
 
@@ -205,7 +351,8 @@ final class StopTimesService {
                 routeId: route.route_id,
                 routeShortName: route.route_short_name,
                 routeColor: route.route_color,
-                tripHeadsign: trip.trip_headsign,
+                routeLongName: route.route_long_name,
+                tripHeadsign: destination(forTripId: tripId),
                 arrivalTime: realtimeArrival,
                 scheduledArrivalTime: scheduledArrival,
                 scheduledTime: scheduledEntry.a,
@@ -215,9 +362,11 @@ final class StopTimesService {
             )
         }
 
-        let arrivals = arrivalsByInstance.values
-            .filter { $0.arrivalTime.timeIntervalSince(now) >= -300 }
-            .sorted { $0.arrivalTime < $1.arrivalTime }
+        let arrivals = mergingDetourTwins(
+            arrivalsByInstance.values
+                .filter { $0.arrivalTime.timeIntervalSince(now) >= -300 }
+                .sorted { $0.arrivalTime < $1.arrivalTime }
+        )
         if usesLiveClock {
             arrivalsCache[stopId] = (arrivals, Date())
         }
@@ -267,6 +416,7 @@ final class StopTimesService {
                 guard let trip = tripLookup[candidate.tripId],
                       activeServices.contains(trip.service_id),
                       let route = routeLookup[trip.route_id],
+                      !isTripEnd(tripId: candidate.tripId, stopId: stopId, arrivalTime: candidate.arrivalTime),
                       let arrivalDate = Self.parseGTFSTime(candidate.arrivalTime, serviceDate: serviceDate),
                       arrivalDate.timeIntervalSince(now) >= -300 else {
                     continue
@@ -283,7 +433,8 @@ final class StopTimesService {
                         routeId: route.route_id,
                         routeShortName: route.route_short_name,
                         routeColor: route.route_color,
-                        tripHeadsign: trip.trip_headsign,
+                        routeLongName: route.route_long_name,
+                        tripHeadsign: destination(forTripId: candidate.tripId),
                         arrivalTime: arrivalDate,
                         scheduledArrivalTime: arrivalDate,
                         scheduledTime: candidate.arrivalTime,
@@ -311,10 +462,12 @@ final class StopTimesService {
             guard let trip = tripLookup[candidate.tripId],
                   activeServices.contains(trip.service_id),
                   let route = routeLookup[trip.route_id],
+                  !isTripEnd(tripId: candidate.tripId, stopId: stopId, arrivalTime: candidate.arrivalTime),
                   let date = Self.parseGTFSTime(candidate.arrivalTime, serviceDate: serviceDate) else {
                 continue
             }
-            let destination = trip.trip_headsign.isEmpty ? route.route_long_name : trip.trip_headsign
+            let tripDestination = destination(forTripId: candidate.tripId)
+            let destination = tripDestination.isEmpty ? route.route_long_name : tripDestination
             grouped[route.route_id, default: [:]][destination, default: []].append(
                 StopScheduleTime(
                     id: "\(candidate.tripId)-\(serviceDateKey)-\(stopId)",
@@ -326,7 +479,7 @@ final class StopTimesService {
             )
         }
 
-        return grouped.compactMap { routeId, destinations in
+        let schedule: [StopScheduleRoute] = grouped.compactMap { routeId, destinations in
             guard let route = routeLookup[routeId] else { return nil }
             return StopScheduleRoute(
                 id: routeId,
@@ -342,6 +495,7 @@ final class StopTimesService {
                 }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             )
         }.sorted { $0.shortName.localizedStandardCompare($1.shortName) == .orderedAscending }
+        return foldingDetourTwins(schedule)
     }
 
     private func activeServiceIds(on serviceDate: Date) -> Set<String> {
@@ -380,6 +534,35 @@ final class StopTimesService {
 
     /// Get all stops that serve the given routes
     /// Optimized to use pre-built routeToStops lookup instead of iterating through all stopTimesData
+    /// When the first trip of any of these routes starts, after `now`.
+    ///
+    /// Uses the service calendar with its exceptions, so a break (for example
+    /// IU's winter break) gives the real return date, not the next weekday.
+    /// Looks ahead up to `maxDays` service days; returns `nil` past that.
+    func nextServiceStart(forRoutes routeIds: Set<String>, after now: Date = Date(), maxDays: Int = 60) -> Date? {
+        guard !routeIds.isEmpty else { return nil }
+        let routeTrips = trips.filter { routeIds.contains($0.route_id) }
+        guard !routeTrips.isEmpty else { return nil }
+
+        let calendar = Self.transitCalendar
+        let today = calendar.startOfDay(for: now)
+        for dayOffset in 0..<maxDays {
+            guard let serviceDate = calendar.date(byAdding: .day, value: dayOffset, to: today) else { continue }
+            let activeServices = activeServiceIds(on: serviceDate)
+            guard !activeServices.isEmpty else { continue }
+
+            var earliest: Date?
+            for trip in routeTrips where activeServices.contains(trip.service_id) {
+                guard let firstTime = stopTimesData[trip.trip_id]?.first?.a,
+                      let start = Self.parseGTFSTime(firstTime, serviceDate: serviceDate),
+                      start > now else { continue }
+                if earliest.map({ start < $0 }) ?? true { earliest = start }
+            }
+            if let earliest { return earliest }
+        }
+        return nil
+    }
+
     func getStopsForRoutes(_ routeIds: Set<String>) -> Set<Int> {
         var stopsForRoutes = Set<Int>()
         
@@ -523,12 +706,15 @@ final class StopTimesService {
 
     /// Publish a new realtime generation and invalidate derived stop results only
     /// when the feed itself changed, not on every polling tick.
+    /// An empty dictionary is valid: it means every prediction has expired,
+    /// so stop sheets fall back to the schedule.
     func updateTripUpdates(_ updates: [String: TripUpdate]) {
-        guard !updates.isEmpty else { return }
         let generation = updates.values.map(\.timestamp).max()
-        guard generation != latestTripUpdateGeneration else { return }
+        let tripIds = Set(updates.keys)
+        guard generation != latestTripUpdateGeneration || tripIds != latestTripUpdateIds else { return }
         latestTripUpdates = updates
         latestTripUpdateGeneration = generation
+        latestTripUpdateIds = tripIds
         clearArrivalsCache()
     }
 

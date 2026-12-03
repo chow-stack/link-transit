@@ -1,271 +1,259 @@
 import SwiftUI
 
-/// Global view for managing all notification preferences
+/// The Notifications tab: the arrival alerts the rider set up, and the
+/// switch and default lead time that apply to all of them.
+///
+/// A system `List`, like Settings. Each alert is one row; a tap edits it,
+/// swipe or long press for Show on Map and Delete.
 struct NotificationsManagementView: View {
     @Environment(NotificationService.self) private var notificationService
     @Environment(DataSyncService.self) private var dataSyncService
-    @State private var showingClearAlert = false
+    @Environment(MapNavigationService.self) private var mapNavigationService
     @State private var preferenceToEdit: StopNotification?
-    private let timingOptions = [1, 2, 3, 5, 10, 15, 20, 25, 30]
-    
+
+    /// The lead times a rider can pick, in minutes. Shared with the setup sheet.
+    static let leadTimes = [1, 2, 3, 5, 10, 15, 20, 25, 30]
+
     var body: some View {
         NavigationStack {
             Group {
                 if !notificationService.isInitialized {
                     SimpleLoadingView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.canvas)
                 } else {
-                    notificationsContent
+                    alertsList
                 }
             }
             .navigationTitle("Notifications")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if !notificationService.getNotificationPreferences().isEmpty {
-                        Button("Delete All") {
-                            showingClearAlert = true
-                        }
-                        .foregroundStyle(Color("AlertRed"))
+                if !preferences.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        EditButton()
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                // Spacer for bottom nav bar (handled by MainContainerView)
-                // Bottom nav bar is 60px + safe area bottom inset
-                GeometryReader { geometry in
-                    Spacer()
-                        .frame(height: 60 + geometry.safeAreaInsets.bottom)
-                }
-                .frame(height: 60)
-            }
         }
-        .background(Color("Background"))
         .task {
             await notificationService.checkAuthorizationStatus()
         }
-        .alert("Delete All Notifications", isPresented: $showingClearAlert) {
-            Button("Cancel", role: .cancel) { }
-            Button("Delete All", role: .destructive) {
-                Task {
-                    for preference in notificationService.getNotificationPreferences() {
-                        await notificationService.removeNotificationPreference(for: preference.stopId)
-                    }
-                }
-            }
-        } message: {
-            Text("This will remove all your notification preferences. This action cannot be undone.")
-        }
         .sheet(item: $preferenceToEdit) { preference in
-            if let stop = dataSyncService.stops.first(where: { $0.id == preference.stopId }) {
-                StopNotificationConfigSheet(
-                    stop: stop,
-                    servingRoutes: dataSyncService.stopTimesService.getRoutesForStop(preference.stopId)
-                )
-                .environment(notificationService)
-                .environment(dataSyncService)
-            } else {
-                // Fallback if stop not found
-                NavigationStack {
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .scaleEffect(1.5)
-                        Text("Loading stop details...")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationTitle("Loading")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Close") {
-                                preferenceToEdit = nil
-                            }
-                        }
-                    }
-                }
-            }
+            editSheet(for: preference)
         }
     }
-    
-    // MARK: - UI Components
 
-    private var notificationsContent: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                notificationSettingsSection
+    // MARK: - List
 
-                if notificationService.getNotificationPreferences().isEmpty {
-                    emptyState
+    private var alertsList: some View {
+        List {
+            settingsSection
+
+            Section {
+                if preferences.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Arrival Alerts", systemImage: "bell.slash")
+                    } description: {
+                        Text("Open a stop on the map and tap the bell. Link tells you before each bus on the routes you pick.")
+                    }
+                    .listRowBackground(Color.clear)
                 } else {
-                    activeNotificationsSection
-                }
-            }
-            .padding(.vertical, 16)
-            .padding(.horizontal, 20)
-        }
-    }
-
-    private var notificationSettingsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 8) {
-                Image(systemName: "gearshape.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color("PrimaryAccent"))
-                Text("Alert Settings")
-                    .font(.headline.weight(.bold))
-            }
-
-            VStack(spacing: 0) {
-                settingsRow(
-                    icon: notificationService.canScheduleNotifications ? "bell.fill" : "bell.slash.fill",
-                    title: "Arrival Alerts",
-                    subtitle: permissionStatusText
-                ) {
-                    Toggle("", isOn: Binding(
-                        get: { notificationService.notificationsEnabled && notificationService.canScheduleNotifications },
-                        set: { shouldEnable in
-                            Task { await setNotificationsEnabled(shouldEnable) }
-                        }
-                    ))
-                    .labelsHidden()
-                    .tint(Color("PrimaryAccent"))
-                }
-
-                Divider().padding(.leading, 48)
-
-                settingsRow(
-                    icon: "timer",
-                    title: "Default Notice",
-                    subtitle: "For new stop alerts"
-                ) {
-                    Menu {
-                        ForEach(timingOptions, id: \.self) { minutes in
-                            Button {
-                                notificationService.defaultAdvanceMinutes = minutes
-                            } label: {
-                                if minutes == notificationService.defaultAdvanceMinutes {
-                                    Label("\(minutes) min", systemImage: "checkmark")
-                                } else {
-                                    Text("\(minutes) min")
-                                }
+                    ForEach(preferences) { preference in
+                        alertRow(preference)
+                    }
+                    .onDelete { offsets in
+                        let removed = offsets.map { preferences[$0].stopId }
+                        Task {
+                            for stopId in removed {
+                                await notificationService.removeNotificationPreference(for: stopId)
                             }
                         }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("\(notificationService.defaultAdvanceMinutes) min")
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color("PrimaryAccent"))
+                    }
+                }
+            } header: {
+                if !preferences.isEmpty { Text("Stops") }
+            } footer: {
+                if !preferences.isEmpty, !isDelivering {
+                    Text("Arrival notifications are off, so these alerts are paused.")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    /// The switch for all alerts and the lead time new alerts start with.
+    private var settingsSection: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { isDelivering },
+                set: { on in Task { await setNotificationsEnabled(on) } }
+            )) {
+                Label("Arrival Notifications", systemImage: isDelivering ? "bell" : "bell.slash")
+            }
+
+            if notificationService.authorizationStatus == .denied {
+                Button {
+                    openAppSettings()
+                } label: {
+                    Label {
+                        Text("Turn On in iOS Settings").foregroundStyle(Color.primary)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(Color.statusWarning)
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .padding(20)
-        .appSheetCard(cornerRadius: 16)
-    }
 
-    private func settingsRow<Trailing: View>(
-        icon: String,
-        title: String,
-        subtitle: String,
-        @ViewBuilder trailing: () -> Trailing
-    ) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color("PrimaryAccent"))
-                .frame(width: 32)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Picker(selection: defaultLeadTime) {
+                ForEach(Self.leadTimes, id: \.self) { minutes in
+                    Text(Self.leadTimeText(minutes)).tag(minutes)
+                }
+            } label: {
+                Label("Default Lead Time", systemImage: "timer")
             }
-
-            Spacer()
-            trailing()
+        } footer: {
+            Text(settingsFooter)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 13)
-        .background(Color.secondary.opacity(0.06))
     }
 
-    private var emptyState: some View {
-        ContentUnavailableView(
-            "No Notifications Set",
-            systemImage: "bell.slash",
-            description: Text("Tap the bell icon on any stop to set up arrival notifications.")
+    /// One alert: stop name, its routes, and the lead time.
+    private func alertRow(_ preference: StopNotification) -> some View {
+        Button {
+            preferenceToEdit = preference
+        } label: {
+            HStack(spacing: Space.md) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(preference.stopName)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+
+                    let routes = routes(for: preference)
+                    if !routes.isEmpty {
+                        FlowLayout(spacing: Space.xs, lineSpacing: Space.xs) {
+                            ForEach(routes) { route in
+                                RouteIdentityBadge(shortName: route.route_short_name, colorHex: route.route_color, compact: true)
+                            }
+                        }
+                    }
+
+                    // Label colors, not .secondary: inside a Button, .secondary
+                    // takes the tint and the line turns blue.
+                    Text("\(Self.leadTimeText(preference.advanceMinutes)) before each bus")
+                        .font(.footnote)
+                        .foregroundStyle(Color(.secondaryLabel))
+                }
+                .opacity(isDelivering ? 1 : 0.5)
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+            }
+            .padding(.vertical, Space.xxs)
+            .contentShape(Rectangle())
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(preference.stopName), \(routes(for: preference).map { "route \($0.route_short_name)" }.joined(separator: ", ")), \(Self.leadTimeText(preference.advanceMinutes)) before each bus")
+        .accessibilityHint("Edits this alert")
+        .swipeActions(edge: .leading) {
+            Button {
+                showOnMap(preference)
+            } label: {
+                Label("Show on Map", systemImage: "map")
+            }
+            .tint(Color.brand)
+        }
+        .contextMenu {
+            Button {
+                preferenceToEdit = preference
+            } label: {
+                Label("Edit Alert", systemImage: "pencil")
+            }
+            Button {
+                showOnMap(preference)
+            } label: {
+                Label("Show on Map", systemImage: "map")
+            }
+            Button(role: .destructive) {
+                Task { await notificationService.removeNotificationPreference(for: preference.stopId) }
+            } label: {
+                Label("Delete Alert", systemImage: "trash")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func editSheet(for preference: StopNotification) -> some View {
+        if let stop = dataSyncService.stops.first(where: { $0.id == preference.stopId }) {
+            StopNotificationConfigSheet(
+                stop: stop,
+                servingRoutes: dataSyncService.unifiedStop(for: preference.stopId)
+                    .map { dataSyncService.routes(for: $0) }
+                    ?? dataSyncService.stopTimesService.getRoutesForStop(preference.stopId)
+            )
+            .environment(notificationService)
+            .environment(dataSyncService)
+        } else {
+            // Static data is still loading.
+            NavigationStack {
+                ProgressView("Loading Stop…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { preferenceToEdit = nil }
+                        }
+                    }
+            }
+        }
+    }
+
+    // MARK: - Data
+
+    private var preferences: [StopNotification] {
+        notificationService.getNotificationPreferences()
+    }
+
+    /// Alerts reach the rider only when iOS allows it and Link's switch is on.
+    private var isDelivering: Bool {
+        notificationService.notificationsEnabled && notificationService.canScheduleNotifications
+    }
+
+    private var defaultLeadTime: Binding<Int> {
+        Binding(
+            get: { notificationService.defaultAdvanceMinutes },
+            set: { notificationService.defaultAdvanceMinutes = $0 }
         )
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
-        .appSheetCard(cornerRadius: 16)
     }
 
-    private var activeNotificationsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 8) {
-                Image(systemName: "bell.badge.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color("PrimaryAccent"))
-
-                Text("Active Notifications")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.primary)
-
-                Spacer()
-
-                Text("\(notificationService.getNotificationPreferences().count)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.secondary.opacity(0.12)))
-            }
-
-            VStack(spacing: 10) {
-                ForEach(notificationService.getNotificationPreferences()) { preference in
-                    NotificationPreferenceRow(
-                        preference: preference,
-                        onDelete: {
-                            Task {
-                                await notificationService.removeNotificationPreference(for: preference.stopId)
-                            }
-                        },
-                        onEdit: {
-                            preferenceToEdit = preference
-                        }
-                    )
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            Task {
-                                await notificationService.removeNotificationPreference(for: preference.stopId)
-                            }
-                        } label: {
-                            Label("Delete", systemImage: "trash.fill")
-                        }
-                        .tint(Color("AlertRed"))
-                    }
-                }
-            }
-        }
-        .padding(20)
-        .appSheetCard(cornerRadius: 16)
-    }
-
-    private var permissionStatusText: String {
+    private var settingsFooter: String {
         switch notificationService.authorizationStatus {
-        case .authorized: return notificationService.notificationsEnabled ? "Enabled" : "Paused in Link"
-        case .provisional: return notificationService.notificationsEnabled ? "Delivering quietly" : "Paused in Link"
-        case .denied: return "Off in iOS Settings"
-        case .notDetermined: return "Tap to allow notifications"
-        case .ephemeral: return "Temporarily enabled"
-        @unknown default: return "Unavailable"
+        case .denied:
+            return "Notifications for Link are off in iOS Settings. New alerts start with the default lead time."
+        case .notDetermined:
+            return "Link asks for permission when you turn this on. New alerts start with the default lead time."
+        default:
+            return "Turn off to pause every alert without deleting it. New alerts start with the default lead time."
+        }
+    }
+
+    /// Routes of an alert in route-number order, so rows read the same way
+    /// every time.
+    private func routes(for preference: StopNotification) -> [Route] {
+        dataSyncService.routes
+            .filter { preference.enabledRouteIds.contains($0.route_id) }
+            .sorted { $0.route_short_name.localizedStandardCompare($1.route_short_name) == .orderedAscending }
+    }
+
+    static func leadTimeText(_ minutes: Int) -> String {
+        minutes == 1 ? "1 minute" : "\(minutes) minutes"
+    }
+
+    // MARK: - Actions
+
+    private func showOnMap(_ preference: StopNotification) {
+        if let stop = dataSyncService.stops.first(where: { $0.id == preference.stopId }) {
+            mapNavigationService.requestNavigation(to: stop)
         }
     }
 
@@ -293,101 +281,6 @@ struct NotificationsManagementView: View {
     private func openAppSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
-    }
-}
-
-// MARK: - Supporting Components
-
-/// Row displaying a single notification preference
-struct NotificationPreferenceRow: View {
-    let preference: StopNotification
-    let onDelete: () -> Void
-    let onEdit: () -> Void
-    @Environment(DataSyncService.self) private var dataSyncService
-    @Environment(MapNavigationService.self) private var mapNavigationService
-    @State private var showingDeleteAlert = false
-    @State private var showingStopDetails = false
-    
-    var body: some View {
-        HStack(spacing: 14) {
-            // Icon
-            Image(systemName: "mappin.circle.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color("PrimaryAccent"))
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(Color("PrimaryAccent").opacity(0.15)))
-
-            // Content - button to navigate to stop on map
-            Button {
-                // Navigate to stop on the map
-                if let stop = dataSyncService.stops.first(where: { $0.id == preference.stopId }) {
-                    mapNavigationService.requestNavigation(to: stop)
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(preference.stopName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-
-                    // Route badges with colors
-                    if !preference.enabledRouteIds.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(Array(preference.enabledRouteIds), id: \.self) { routeId in
-                                    if let route = dataSyncService.routes.first(where: { $0.route_id == routeId }) {
-                                        RouteIdentityBadge(shortName: route.route_short_name, colorHex: route.route_color, compact: true)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text("\(preference.advanceMinutes) min before arrival")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            // Edit and delete buttons
-            HStack(spacing: 14) {
-                // Edit button (pencil icon)
-                Button {
-                    onEdit()
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("PrimaryAccent"))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Edit notification for \(preference.stopName)")
-
-                // Delete button
-                Button {
-                    showingDeleteAlert = true
-                } label: {
-                    Image(systemName: "trash.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("AlertRed"))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Delete notification for \(preference.stopName)")
-            }
-        }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 12)
-        .appSheetCard(cornerRadius: 12)
-        .alert("Delete Notification", isPresented: $showingDeleteAlert) {
-            Button("Cancel", role: .cancel) { }
-            Button("Delete", role: .destructive) {
-                onDelete()
-            }
-        } message: {
-            Text("Remove notifications for \(preference.stopName)?")
-        }
     }
 }
 

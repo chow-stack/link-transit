@@ -4,7 +4,7 @@ struct PrivacyPolicyView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("Effective August 24, 2026")
+                Text("Effective December 2, 2026")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -30,7 +30,7 @@ struct PrivacyPolicyView: View {
 
                 policySection(
                     "Network services",
-                    "Link downloads public transit information from Bloomington Transit data feeds and displays maps using Apple MapKit. If you open the optional booking service, it opens a third-party website outside Link. Those services may process basic network information under their own privacy policies."
+                    "Link downloads public transit information from the Bloomington Transit and IU Campus Bus data feeds and displays maps using Apple MapKit. When you search for a place, the text you type is sent to Apple Maps to find matching places; stop search works on your device. Those services may process basic network information under their own privacy policies."
                 )
 
                 policySection(
@@ -47,7 +47,7 @@ struct PrivacyPolicyView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
-        .background(Color("Background"))
+        .background(Color.canvas)
         .navigationTitle("Privacy Policy")
         .navigationBarTitleDisplayMode(.inline)
     }

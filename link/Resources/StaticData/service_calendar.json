@@ -10,7 +10,7 @@
       "saturday": false,
       "sunday": true,
       "start_date": "20260823",
-      "end_date": "20270824"
+      "end_date": "20271111"
     },
     {
       "service_id": "84",
@@ -22,7 +22,7 @@
       "saturday": true,
       "sunday": false,
       "start_date": "20260823",
-      "end_date": "20270824"
+      "end_date": "20271111"
     },
     {
       "service_id": "Fall_2026-Fr",
@@ -34,7 +34,19 @@
       "saturday": false,
       "sunday": false,
       "start_date": "20260823",
-      "end_date": "20270824"
+      "end_date": "20271111"
+    },
+    {
+      "service_id": "30",
+      "monday": true,
+      "tuesday": true,
+      "wednesday": true,
+      "thursday": true,
+      "friday": true,
+      "saturday": false,
+      "sunday": false,
+      "start_date": "20260823",
+      "end_date": "20271111"
     },
     {
       "service_id": "Fall_2026-Mo-Th",
@@ -46,10 +58,22 @@
       "saturday": false,
       "sunday": false,
       "start_date": "20260823",
-      "end_date": "20270824"
+      "end_date": "20271111"
     },
     {
-      "service_id": "26",
+      "service_id": "iu:353",
+      "monday": true,
+      "tuesday": true,
+      "wednesday": true,
+      "thursday": true,
+      "friday": true,
+      "saturday": true,
+      "sunday": true,
+      "start_date": "20261101",
+      "end_date": "20280101"
+    },
+    {
+      "service_id": "iu:348",
       "monday": true,
       "tuesday": true,
       "wednesday": true,
@@ -57,11 +81,87 @@
       "friday": true,
       "saturday": false,
       "sunday": false,
-      "start_date": "20260823",
-      "end_date": "20270824"
+      "start_date": "20260801",
+      "end_date": "20271119"
+    },
+    {
+      "service_id": "iu:341",
+      "monday": true,
+      "tuesday": true,
+      "wednesday": true,
+      "thursday": true,
+      "friday": true,
+      "saturday": true,
+      "sunday": true,
+      "start_date": "20260801",
+      "end_date": "20280101"
+    },
+    {
+      "service_id": "iu:339",
+      "monday": true,
+      "tuesday": true,
+      "wednesday": true,
+      "thursday": true,
+      "friday": true,
+      "saturday": false,
+      "sunday": false,
+      "start_date": "20260801",
+      "end_date": "20280101"
+    },
+    {
+      "service_id": "iu:326",
+      "monday": true,
+      "tuesday": true,
+      "wednesday": true,
+      "thursday": true,
+      "friday": true,
+      "saturday": true,
+      "sunday": true,
+      "start_date": "20260801",
+      "end_date": "20271119"
     }
   ],
   "exceptions": [
+    {
+      "service_id": "2",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "3",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "4",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "5",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "6",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "7",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "8",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "9",
+      "date": "20261126",
+      "exception_type": 2
+    },
     {
       "service_id": "10",
       "date": "20261126",
@@ -88,7 +188,22 @@
       "exception_type": 2
     },
     {
+      "service_id": "15",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "16",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
       "service_id": "18",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "19",
       "date": "20261126",
       "exception_type": 2
     },
@@ -98,7 +213,17 @@
       "exception_type": 2
     },
     {
+      "service_id": "21",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
       "service_id": "22",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "23",
       "date": "20261126",
       "exception_type": 2
     },
@@ -108,7 +233,32 @@
       "exception_type": 2
     },
     {
+      "service_id": "25",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
       "service_id": "26",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "27",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "28",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "29",
+      "date": "20261126",
+      "exception_type": 2
+    },
+    {
+      "service_id": "30",
       "date": "20261126",
       "exception_type": 2
     },
@@ -118,6 +268,46 @@
       "exception_type": 2
     },
     {
+      "service_id": "2",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "3",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "4",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "5",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "6",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "7",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "8",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "9",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
       "service_id": "10",
       "date": "20261224",
       "exception_type": 2
@@ -143,7 +333,22 @@
       "exception_type": 2
     },
     {
+      "service_id": "15",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "16",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
       "service_id": "18",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "19",
       "date": "20261224",
       "exception_type": 2
     },
@@ -153,7 +358,17 @@
       "exception_type": 2
     },
     {
+      "service_id": "21",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
       "service_id": "22",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "23",
       "date": "20261224",
       "exception_type": 2
     },
@@ -163,12 +378,47 @@
       "exception_type": 2
     },
     {
+      "service_id": "25",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
       "service_id": "26",
       "date": "20261224",
       "exception_type": 2
     },
     {
+      "service_id": "27",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "28",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "29",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "30",
+      "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "85",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
       "service_id": "86",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
+      "service_id": "87",
       "date": "20261224",
       "exception_type": 1
     },
@@ -193,6 +443,36 @@
       "exception_type": 1
     },
     {
+      "service_id": "92",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
+      "service_id": "93",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
+      "service_id": "94",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
+      "service_id": "95",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
+      "service_id": "96",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
+      "service_id": "97",
+      "date": "20261224",
+      "exception_type": 1
+    },
+    {
       "service_id": "98",
       "date": "20261224",
       "exception_type": 1
@@ -208,13 +488,48 @@
       "exception_type": 1
     },
     {
-      "service_id": "Fall_2026-Su",
-      "date": "20261224",
-      "exception_type": 1
-    },
-    {
       "service_id": "Fall_2026-Mo-Th",
       "date": "20261224",
+      "exception_type": 2
+    },
+    {
+      "service_id": "2",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "3",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "4",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "5",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "6",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "7",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "8",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "9",
+      "date": "20261225",
       "exception_type": 2
     },
     {
@@ -243,7 +558,22 @@
       "exception_type": 2
     },
     {
+      "service_id": "15",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "16",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
       "service_id": "18",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "19",
       "date": "20261225",
       "exception_type": 2
     },
@@ -253,7 +583,17 @@
       "exception_type": 2
     },
     {
+      "service_id": "21",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
       "service_id": "22",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "23",
       "date": "20261225",
       "exception_type": 2
     },
@@ -263,7 +603,37 @@
       "exception_type": 2
     },
     {
+      "service_id": "25",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
       "service_id": "26",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "27",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "28",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "29",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "30",
+      "date": "20261225",
+      "exception_type": 2
+    },
+    {
+      "service_id": "39",
       "date": "20261225",
       "exception_type": 2
     },
@@ -273,32 +643,12 @@
       "exception_type": 2
     },
     {
-      "service_id": "43",
-      "date": "20261225",
-      "exception_type": 2
-    },
-    {
       "service_id": "44",
       "date": "20261225",
       "exception_type": 2
     },
     {
-      "service_id": "47",
-      "date": "20261225",
-      "exception_type": 2
-    },
-    {
-      "service_id": "52",
-      "date": "20261225",
-      "exception_type": 2
-    },
-    {
-      "service_id": "54",
-      "date": "20261225",
-      "exception_type": 2
-    },
-    {
-      "service_id": "56",
+      "service_id": "45",
       "date": "20261225",
       "exception_type": 2
     },
@@ -308,6 +658,46 @@
       "exception_type": 2
     },
     {
+      "service_id": "2",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "3",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "4",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "5",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "6",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "7",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "8",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "9",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
       "service_id": "10",
       "date": "20261231",
       "exception_type": 2
@@ -333,7 +723,22 @@
       "exception_type": 2
     },
     {
+      "service_id": "15",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "16",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
       "service_id": "18",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "19",
       "date": "20261231",
       "exception_type": 2
     },
@@ -343,7 +748,17 @@
       "exception_type": 2
     },
     {
+      "service_id": "21",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
       "service_id": "22",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "23",
       "date": "20261231",
       "exception_type": 2
     },
@@ -353,12 +768,47 @@
       "exception_type": 2
     },
     {
+      "service_id": "25",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
       "service_id": "26",
       "date": "20261231",
       "exception_type": 2
     },
     {
+      "service_id": "27",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "28",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "29",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "30",
+      "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "85",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
       "service_id": "86",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
+      "service_id": "87",
       "date": "20261231",
       "exception_type": 1
     },
@@ -383,6 +833,36 @@
       "exception_type": 1
     },
     {
+      "service_id": "92",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
+      "service_id": "93",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
+      "service_id": "94",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
+      "service_id": "95",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
+      "service_id": "96",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
+      "service_id": "97",
+      "date": "20261231",
+      "exception_type": 1
+    },
+    {
       "service_id": "98",
       "date": "20261231",
       "exception_type": 1
@@ -398,13 +878,48 @@
       "exception_type": 1
     },
     {
-      "service_id": "Fall_2026-Su",
-      "date": "20261231",
-      "exception_type": 1
-    },
-    {
       "service_id": "Fall_2026-Mo-Th",
       "date": "20261231",
+      "exception_type": 2
+    },
+    {
+      "service_id": "2",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "3",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "4",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "5",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "6",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "7",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "8",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "9",
+      "date": "20270101",
       "exception_type": 2
     },
     {
@@ -433,7 +948,22 @@
       "exception_type": 2
     },
     {
+      "service_id": "15",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "16",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
       "service_id": "18",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "19",
       "date": "20270101",
       "exception_type": 2
     },
@@ -443,7 +973,17 @@
       "exception_type": 2
     },
     {
+      "service_id": "21",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
       "service_id": "22",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "23",
       "date": "20270101",
       "exception_type": 2
     },
@@ -453,7 +993,37 @@
       "exception_type": 2
     },
     {
+      "service_id": "25",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
       "service_id": "26",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "27",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "28",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "29",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "30",
+      "date": "20270101",
+      "exception_type": 2
+    },
+    {
+      "service_id": "39",
       "date": "20270101",
       "exception_type": 2
     },
@@ -463,32 +1033,12 @@
       "exception_type": 2
     },
     {
-      "service_id": "43",
-      "date": "20270101",
-      "exception_type": 2
-    },
-    {
       "service_id": "44",
       "date": "20270101",
       "exception_type": 2
     },
     {
-      "service_id": "47",
-      "date": "20270101",
-      "exception_type": 2
-    },
-    {
-      "service_id": "52",
-      "date": "20270101",
-      "exception_type": 2
-    },
-    {
-      "service_id": "54",
-      "date": "20270101",
-      "exception_type": 2
-    },
-    {
-      "service_id": "56",
+      "service_id": "45",
       "date": "20270101",
       "exception_type": 2
     },

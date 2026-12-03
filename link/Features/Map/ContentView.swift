@@ -4,7 +4,6 @@ import SwiftData
 
 struct ContentView: View {
     @Binding var selectedTab: MainContainerView.MainTab
-    @Binding var showingFilterSheet: Bool
     @Environment(LocationManager.self) private var locationManager
     @Environment(DataSyncService.self) private var dataSyncService
     @Environment(RouteFilterStore.self) private var filterStore
@@ -18,8 +17,22 @@ struct ContentView: View {
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var hasInitiallyPositioned = false
     @State private var showingAlertsSheet = false
+    /// The map's live heading, for the compass. A separate observable
+    /// object, so a rotating map redraws only the compass, not the map.
+    @State private var mapHeading = MapHeadingModel()
     @State private var selectedStop: Stop?
     @State private var selectedBus: EnrichedVehicle?
+    @State private var showingSearch = false
+    /// What to do once the search sheet has closed. Presenting the stop sheet
+    /// only after it closes avoids two sheets fighting over the screen.
+    @State private var pendingSearchPick: SearchPick?
+    /// The place from the last place search, shown as a pin until cleared.
+    @State private var searchedPlace: SearchedPlace?
+    /// The one or two stops nearest `searchedPlace`, nearest first.
+    @State private var searchedPlaceStops: [Stop] = []
+    /// True when the map shows a small area (a few blocks), so stop names
+    /// fit under the dots. Updated when the camera stops moving.
+    @State private var showsStopNames = false
     @State private var isLoading = true
     @State private var hasInitialized = false
     @State private var staticDataLoadFailed = false
@@ -78,7 +91,8 @@ struct ContentView: View {
             dataVersion: dataSyncService.dataVersion,
             enabledRouteIds: filterStore.enabledRouteIds,
             favoritesOnly: favoriteStore.showFavoritesOnly,
-            favoritesRevision: favoriteStore.revision
+            favoritesRevision: favoriteStore.revision,
+            focusedRouteId: viewModel?.focusedRouteId
         )) {
             viewModel?.rebuildMapSnapshot()
         }
@@ -109,18 +123,30 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingFilterSheet) {
-            RouteFilterView(filterStore: filterStore)
-        }
         .sheet(item: $selectedStop) { stop in
             if let vm = viewModel {
-                StopDetailsSheetLoader(viewModel: vm, stop: stop)
+                StopDetailsSheetLoader(
+                    viewModel: vm,
+                    stop: stop
+                )
             }
         }
         .sheet(item: $selectedBus) { bus in
             if let vm = viewModel {
                 BusInfoSheetLoader(viewModel: vm, bus: bus)
             }
+        }
+        .sheet(isPresented: $showingSearch, onDismiss: runPendingSearchPick) {
+            SearchSheet(
+                onPickStop: { stop in
+                    pendingSearchPick = .stop(stop)
+                    showingSearch = false
+                },
+                onPickPlace: { place in
+                    pendingSearchPick = .place(place)
+                    showingSearch = false
+                }
+            )
         }
         .sheet(isPresented: $showingAlertsSheet) {
             AlertsDetailSheet(alertsService: alertsService)
@@ -133,12 +159,24 @@ struct ContentView: View {
         ZStack {
             // Main map view
             GeometryReader { geometry in
+                MapReader { mapProxy in
                 Map(position: $cameraPosition) {
                 // User location, with a heading cone like Google Maps
                 if let userLocation = locationManager.userLocation {
                     Annotation("", coordinate: userLocation) {
                         UserLocationAnnotationView(heading: locationManager.heading)
                     }
+                }
+
+                // Searched place and the stops nearest to it
+                if let searchedPlace {
+                    ForEach(searchedPlaceStops) { stop in
+                        MapCircle(center: stop.coordinate, radius: 28)
+                            .foregroundStyle(Color.brand.opacity(0.18))
+                            .stroke(Color.brand, lineWidth: 2)
+                    }
+                    Marker(searchedPlace.name, systemImage: "building.2.fill", coordinate: searchedPlace.coordinate)
+                        .tint(Color.brand)
                 }
 
                 // Route polylines (colored lines for each route)
@@ -148,14 +186,25 @@ struct ContentView: View {
                 }
 
                 // Stop annotations (color-coded by route)
+                // Names show only at close zoom. MapKit draws the title under
+                // the dot and hides titles that would overlap.
                 ForEach(viewModel?.stops ?? []) { stopWithColor in
-                    Annotation("", coordinate: stopWithColor.coordinate) {
+                    Annotation(
+                        showsStopNames ? StopLabel.shortName(stopWithColor.name) : "",
+                        coordinate: stopWithColor.coordinate
+                    ) {
                         StopAnnotationView(
                             stop: stopWithColor.stop,
                             routeColors: stopWithColor.routeColors,
                             routeShortNames: stopWithColor.routeShortNames
-                        ) {
-                            self.navigateToStop(stopWithColor.stop)
+                        ) { tapOffset in
+                            // MapKit draws stops above buses, so a bus at a
+                            // stop gets the stop's tap. The bus wins.
+                            if let bus = busUnderStopTap(at: stopWithColor.coordinate, offset: tapOffset, proxy: mapProxy) {
+                                self.navigateToBus(bus)
+                            } else {
+                                self.navigateToStop(stopWithColor.stop)
+                            }
                         }
                     }
                 }
@@ -167,6 +216,7 @@ struct ContentView: View {
                             routeShortName: vehicle.routeShortName,
                             routeColor: vehicle.routeColor,
                             heading: vehicle.vehicle.heading,
+                            isDelayed: vehicle.freshness == .delayed,
                             onTap: {
                                 self.navigateToBus(vehicle)
                             }
@@ -174,28 +224,46 @@ struct ContentView: View {
                     }
                 }
             }
-            .mapControls {
-                MapUserLocationButton()
-                MapCompass()
-                MapScaleView()
+            // Muted map: Apple's style for information-rich maps. The route
+            // lines and stops carry the color; the base map steps back.
+            .mapStyle(.standard(emphasis: .muted))
+            .onMapCameraChange(frequency: .continuous) { context in
+                mapHeading.update(with: context.camera)
             }
+            .onMapCameraChange(frequency: .onEnd) { context in
+                let show = StopLabel.isCloseZoom(context.region)
+                if show != showsStopNames { showsStopNames = show }
+            }
+            // The location button and compass are Link's own controls in the
+            // top row, in the same glass as the others. No scale bar: riders
+            // read stops, not miles.
+            .mapControls { }
             .safeAreaInset(edge: .top) {
-                // Status bar with refresh and last updated time
-                statusBar
-            }
-            .safeAreaInset(edge: .bottom) {
-                // Spacer for bottom nav bar (handled by MainContainerView)
-                // Bottom nav bar is 60px + safe area bottom inset
-                GeometryReader { geometry in
-                    Spacer()
-                        .frame(height: 60 + geometry.safeAreaInsets.bottom)
+                // The control row, then one notice when live data is not live.
+                VStack(spacing: 0) {
+                    statusBar
+                    MapStatusNotice()
                 }
-                .frame(height: 60)
             }
-            .overlay(alignment: .top) {
-                // Network status banner (above alerts banner)
-                NetworkStatusBanner()
-                    .zIndex(1001) // Above alerts banner (1000)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // The "find" cluster, where the thumb is: favorite route
+                // chips, then the search bar, right above the tab bar. The
+                // search bar has a fixed height whether or not a place is
+                // pinned, so clearing the pin never moves the camera.
+                VStack(spacing: 0) {
+                if let viewModel {
+                    FavoriteRouteChips(viewModel: viewModel)
+                }
+                MapSearchBar(
+                    place: searchedPlace,
+                    onSearch: { showingSearch = true },
+                    onShowPlace: { if let searchedPlace { showSearchedPlace(searchedPlace) } },
+                    onClearPlace: clearSearchedPlace
+                )
+                .padding(.horizontal, 32)
+                .padding(.top, Space.xs)
+                .padding(.bottom, Space.sm)
+                }
             }
             .overlay(alignment: .top) {
                 // Alerts banner as overlay - slides in/out as notification
@@ -213,11 +281,7 @@ struct ContentView: View {
                 .zIndex(1000) // Ensure it's on top
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            }
-            
-            // Offline indicator
-            if viewModel?.isOffline == true {
-                offlineIndicator
+                }
             }
             
             // All routes filtered message
@@ -244,30 +308,30 @@ struct ContentView: View {
     private var allRoutesFilteredMessage: some View {
         VStack(spacing: 16) {
             Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 48))
+                .scaledFont(size: 48, relativeTo: .largeTitle)
                 .foregroundStyle(.secondary)
             
             VStack(spacing: 6) {
-                Text("All Routes Filtered")
-                    .font(.system(size: 18, weight: .semibold))
+                Text("All Routes Hidden")
+                    .font(.headline)
                     .foregroundStyle(.primary)
                 
-                Text("Select routes to view buses")
-                    .font(.system(size: 14))
+                Text("Turn on routes in the Routes tab to see buses.")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             
             Button {
-                showingFilterSheet = true
+                selectedTab = .routes
             } label: {
-                Text("Filter Routes")
-                    .font(.system(size: 16, weight: .semibold))
+                Text("Choose Routes")
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
                     .background(
                         Capsule()
-                            .fill(Color("PrimaryAccent"))
+                            .fill(Color.brand)
                     )
             }
             .padding(.top, 4)
@@ -336,143 +400,204 @@ struct ContentView: View {
     
     // MARK: - UI Components
     
-    /// Status bar showing route filter button, alerts button, and universal timer
-    /// Uses theme colors for consistent appearance in light/dark mode
+    /// The one control row over the map, like Apple Maps. Leading: what is
+    /// going on (alerts, then the hidden-routes chip while routes are
+    /// hidden). Trailing: the map tools (my location, and the compass under
+    /// it only while the map is rotated). Every control is 44 pt high.
+    ///
+    /// There is no "updated 3s ago" pill: a ticking clock is noise while data
+    /// is live, and `MapStatusNotice` says so when it is not.
     private var statusBar: some View {
-        HStack {
-            // Route filter button - replaces active bus count badge
-            filterButton
-            
-            // Alerts button - positioned next to filter button
+        HStack(alignment: .top, spacing: Space.sm) {
             alertsButton
-            
-            Spacer()
-            
-            // Universal timer showing time since last position change
-            if let lastPositionUpdate = viewModel?.lastPositionUpdate {
-                UniversalTimer(lastPositionUpdate: lastPositionUpdate)
+                .fixedSize()
+
+            if viewModel?.isRouteFilterActive == true {
+                activeFilterChip
+                    .fixedSize()
+                    .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
             }
+
+            Spacer(minLength: 0)
+
+            locationButton
+                // The compass appears only while the map is rotated. It
+                // hangs under the location button without pushing the
+                // notice or the map down.
+                .overlay(alignment: .top) {
+                    MapCompassButton(model: mapHeading, onReset: resetHeading)
+                        .offset(y: 44 + Space.sm)
+                }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .animation(.snappy(duration: 0.25), value: viewModel?.isRouteFilterActive)
+        .padding(.horizontal, Space.lg)
+        .padding(.vertical, Space.sm)
+        // Map chrome stays one line, like system bars. Past this size the
+        // Large Content Viewer shows each control enlarged on long press.
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
-    
-    // MARK: - Computed Properties
-    
-    /// Whether filters are active (not all routes selected)
-    private var hasActiveFilters: Bool {
-        guard let viewModel = viewModel else { return false }
-        return !viewModel.allFilteredRoutesSelected
-    }
-    
-    /// Route count text with proper filtering
-    private var routeCountText: String {
-        guard let viewModel = viewModel else {
-            return "0/0"
-        }
-        let counts = viewModel.filteredRouteCounts
-        return "\(counts.active)/\(counts.total)"
-    }
-    
-    /// Filter button for accessing route filter sheet
-    /// Uses theme colors for consistent appearance in light/dark mode
-    /// Shows filter icon with visual indicator when filters are active
-    /// Always displays route count (e.g., "16/16" when all selected)
-    private var filterButton: some View {
+
+    /// Centers the map on the rider. Asks for permission first if the
+    /// rider has not chosen yet, or opens iOS Settings if they said no.
+    private var locationButton: some View {
         Button {
-            showingFilterSheet = true
+            switch locationManager.authorizationStatus {
+            case .notDetermined:
+                locationManager.requestPermission()
+            case .denied, .restricted:
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            default:
+                guard let location = locationManager.userLocation else {
+                    locationManager.startUpdatingLocation()
+                    return
+                }
+                withAnimation(.smooth) {
+                    cameraPosition = .region(MKCoordinateRegion(
+                        center: location,
+                        span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+                    ))
+                }
+            }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal.decrease.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(hasActiveFilters ? Color("PrimaryAccent") : .secondary)
-
-                Text(routeCountText)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(
-                Capsule()
-                    .fill(Color("Background"))
-                    .overlay(
-                        Capsule()
-                            .stroke(hasActiveFilters ? Color("PrimaryAccent").opacity(0.3) : Color.clear, lineWidth: 1.5)
-                    )
-                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            )
+            Image(systemName: locationManager.isAuthorized ? "location" : "location.slash")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(locationManager.isAuthorized ? Color.brand : Color.secondary)
+                .frame(width: 44, height: 44)
+                .floatingControl(in: Circle())
         }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel("Filter routes, \(routeCountText) selected")
+        .buttonStyle(.plain)
+        .accessibilityLabel(locationManager.isAuthorized ? "Show my location" : "Turn on location")
+        .accessibilityShowsLargeContentViewer()
     }
 
-    /// Alerts button for accessing alerts modal - same size as filter button
-    /// Uses theme colors for consistent appearance in light/dark mode
+    /// Turns the map back to north, keeping its center and zoom.
+    private func resetHeading() {
+        guard let camera = mapHeading.camera else { return }
+        withAnimation(.smooth) {
+            cameraPosition = .camera(MapCamera(
+                centerCoordinate: camera.centerCoordinate,
+                distance: camera.distance,
+                heading: 0,
+                pitch: camera.pitch
+            ))
+        }
+    }
+
+    // MARK: - Route filter controls
+
+    /// "3 routes", "Favorites", "No routes": what the saved filter shows, in
+    /// words. Same count as the filter sheet.
+    private var filterChipTitle: String {
+        let count = viewModel?.shownRouteCount ?? 0
+        if let agency = viewModel?.soleShownAgency {
+            return agency.displayName
+        }
+        if favoriteStore.showFavoritesOnly {
+            let favorites = favoriteStore.favoriteRouteIds.count
+            if count == favorites { return "Favorites" }
+            return count == 1 ? "1 favorite" : "\(count) favorites"
+        }
+        switch count {
+        case 0: return "No routes"
+        case 1: return "1 route"
+        default: return "\(count) routes"
+        }
+    }
+
+    /// Shown only while routes are hidden, so a rider never wonders where a
+    /// bus went. The title opens the Routes tab; the x shows every route
+    /// again in one tap.
+    private var activeFilterChip: some View {
+        HStack(spacing: 0) {
+            Button {
+                selectedTab = .routes
+            } label: {
+                Text(filterChipTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.brand)
+                    .monospacedDigit()
+                    .padding(.leading, Space.md + Space.xxs)
+                    .padding(.trailing, Space.xxs)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Route filter, \(filterChipTitle) shown")
+            .accessibilityHint("Opens Routes")
+
+            Button {
+                viewModel?.clearRouteFilter()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Show all routes")
+        }
+        .buttonStyle(.plain)
+        .floatingControl(in: Capsule())
+        .sensoryFeedback(.selection, trigger: viewModel?.isRouteFilterActive)
+        .accessibilityShowsLargeContentViewer {
+            Label(filterChipTitle, systemImage: "line.3.horizontal.decrease")
+        }
+    }
+
+    /// Opens Service Alerts. With alerts: the top severity's icon and color
+    /// and the count. Without: a quiet check and no number, because "0" is
+    /// a code, not news.
     private var alertsButton: some View {
-        Button {
+        let count = alertsService.activeAlertCount
+        let top = alertsService.alerts.filter(\.isActive).sortedBySeverity().first
+        return Button {
             showingAlertsSheet = true
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: alertsService.activeAlertCount > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            HStack(spacing: Space.sm) {
+                Image(systemName: top?.level.icon ?? "checkmark.circle")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(alertsService.activeAlertCount > 0 ? Color("AlertRed") : Color.green)
+                    .foregroundStyle(top?.level.color ?? Color.secondary)
 
-                Text("\(alertsService.activeAlertCount)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(
-                Capsule()
-                    .fill(Color("Background"))
-                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            )
+            .padding(.horizontal, Space.md)
+            .frame(minWidth: 44, minHeight: 44)
+            .floatingControl(in: Capsule())
         }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel("Service alerts, \(alertsService.activeAlertCount) active")
+        .buttonStyle(.plain)
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityLabel(count == 0 ? "Service alerts, none" : "Service alerts, \(count) active")
     }
-    
-    /// Offline mode indicator
-    private var offlineIndicator: some View {
-        VStack {
-            HStack(spacing: 8) {
-                Image(systemName: "wifi.slash")
-                    .font(.system(size: 12, weight: .semibold))
-                
-                Text("Connection Error")
-                    .font(.system(size: 12, weight: .medium))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(
-                Capsule()
-                    .fill(Color.red.gradient)
-                    .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-            )
-            .padding(.top, 80)
-            
-            Spacer()
-        }
+
+    /// Removes the searched place's pin and rings. The camera stays where
+    /// the rider left it.
+    private func clearSearchedPlace() {
+        searchedPlace = nil
+        searchedPlaceStops = []
     }
-    
+
     /// Bundled GTFS failure state. Network connectivity cannot repair a missing
     /// or malformed app resource, so this is intentionally not an offline view.
     private var dataLoadFailureView: some View {
         VStack(spacing: 20) {
             Image(systemName: "wifi.slash")
-                .font(.system(size: 64))
+                .scaledFont(size: 64, relativeTo: .largeTitle)
                 .foregroundStyle(.secondary)
             
             VStack(spacing: 8) {
                 Text("Unable to Load Transit Data")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(.primary)
                 
                 Text("The bundled transit data could not be read. Please restart the app or install the latest version.")
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, min(40, UIScreen.main.bounds.width * 0.1))
@@ -486,19 +611,19 @@ struct ContentView: View {
                 }
             } label: {
                 Text("Retry")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 32)
                     .padding(.vertical, 12)
                     .background(
                         Capsule()
-                            .fill(Color("PrimaryAccent"))
+                            .fill(Color.brand)
                     )
             }
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Background"))
+        .background(Color.canvas)
         .transition(.opacity)
     }
     
@@ -522,11 +647,63 @@ struct ContentView: View {
         hasInitiallyPositioned = true
     }
 
+    /// Runs after the search sheet closes: move the map and open a stop.
+    private func runPendingSearchPick() {
+        guard let pick = pendingSearchPick else { return }
+        pendingSearchPick = nil
+        switch pick {
+        case .stop(let stop):
+            searchedPlace = nil
+            searchedPlaceStops = []
+            focusMap(on: [stop.coordinate])
+            navigateToStop(stop)
+        case .place(let place):
+            searchedPlace = place
+            searchedPlaceStops = place.nearestStops(in: dataSyncService.unifiedStops.map(\.stop))
+            showSearchedPlace(place)
+        }
+    }
+
+    private func showSearchedPlace(_ place: SearchedPlace) {
+        focusMap(on: [place.coordinate] + searchedPlaceStops.map(\.coordinate))
+        if let nearest = searchedPlaceStops.first {
+            navigateToStop(nearest)
+        }
+    }
+
+    /// Fits the map to the coordinates, in the top half of the screen, so the
+    /// half-height stop sheet does not cover them.
+    private func focusMap(on coordinates: [CLLocationCoordinate2D]) {
+        guard let first = coordinates.first else { return }
+        var minLat = first.latitude, maxLat = first.latitude
+        var minLon = first.longitude, maxLon = first.longitude
+        for c in coordinates {
+            minLat = min(minLat, c.latitude); maxLat = max(maxLat, c.latitude)
+            minLon = min(minLon, c.longitude); maxLon = max(maxLon, c.longitude)
+        }
+        let latSpan = max((maxLat - minLat) * 1.8, 0.005)
+        let lonSpan = max((maxLon - minLon) * 1.8, 0.005)
+        // Shift the center south so the points sit in the top half.
+        let center = CLLocationCoordinate2D(
+            latitude: (minLat + maxLat) / 2 - latSpan * 0.45,
+            longitude: (minLon + maxLon) / 2
+        )
+        withAnimation {
+            cameraPosition = .region(MKCoordinateRegion(
+                center: center,
+                span: MKCoordinateSpan(latitudeDelta: latSpan * 2, longitudeDelta: lonSpan)
+            ))
+        }
+    }
+
     /// Present stop information through one source of truth. Using item-based
     /// sheet state avoids a separate Boolean/selection transaction and does not
     /// couple first presentation to an expensive MapKit camera render.
+    ///
+    /// Every entry point (map dot, search, favorites, alert tap) comes
+    /// through here, so this is where a GTFS stop becomes its physical stop.
     private func navigateToStop(_ stop: Stop) {
-        selectedStop = stop
+        selectedStop = dataSyncService.unifiedStop(for: stop.id)?.stop ?? stop
     }
     
     /// Check for pending navigation and execute it if conditions are met
@@ -552,6 +729,32 @@ struct ContentView: View {
     private func navigateToBus(_ bus: EnrichedVehicle) {
         selectedBus = bus
     }
+
+    /// The bus drawn under a tap that landed on a stop marker, if any.
+    ///
+    /// SwiftUI Map has no z-order for annotations, and stops are drawn over
+    /// buses. A rider who taps a bus sitting at a stop means the bus, so
+    /// look for one under the finger. `offset` is the tap's distance from
+    /// the stop marker's center. Both markers use the same anchor and about
+    /// the same size, so screen points compare directly.
+    private func busUnderStopTap(
+        at stopCoordinate: CLLocationCoordinate2D,
+        offset: CGSize,
+        proxy: MapProxy
+    ) -> EnrichedVehicle? {
+        guard let stopPoint = proxy.convert(stopCoordinate, to: .local) else { return nil }
+        let tap = CGPoint(x: stopPoint.x + offset.width, y: stopPoint.y + offset.height)
+        // The bus circle is 32pt; a little slack for a finger.
+        let hitRadius: CGFloat = 22
+        return (viewModel?.enrichedVehicles ?? [])
+            .compactMap { bus -> (EnrichedVehicle, CGFloat)? in
+                guard let point = proxy.convert(bus.coordinate, to: .local) else { return nil }
+                let distance = hypot(point.x - tap.x, point.y - tap.y)
+                return distance <= hitRadius ? (bus, distance) : nil
+            }
+            .min { $0.1 < $1.1 }?
+            .0
+    }
     
 }
 
@@ -560,12 +763,17 @@ struct ContentView: View {
 /// Loader view for stop details sheet that fetches arrivals asynchronously
 struct StopDetailsSheetLoader: View {
     let viewModel: MapViewModel
+    /// The physical stop (see `UnifiedStop`), or a plain stop.
     let stop: Stop
     @State private var arrivals: [Arrival] = []
     @State private var servingRoutes: [Route] = []
     @State private var schedule: [StopScheduleRoute] = []
     @State private var hasLoaded = false
-    
+
+    private var group: UnifiedStop? {
+        viewModel.dataSyncService.unifiedStop(for: stop.id)
+    }
+
     var body: some View {
         Group {
             if !hasLoaded {
@@ -574,6 +782,8 @@ struct StopDetailsSheetLoader: View {
             } else {
                 StopDetailsSheet(
                     stop: stop,
+                    memberIds: group?.memberIds,
+                    agencies: group?.agencies,
                     arrivals: arrivals,
                     servingRoutes: servingRoutes,
                     schedule: schedule,
@@ -585,12 +795,16 @@ struct StopDetailsSheetLoader: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task(id: viewModel.dataSyncService.tripUpdatesGeneration) {
-            arrivals = await viewModel.getArrivals(for: stop.id)
-            if servingRoutes.isEmpty {
-                servingRoutes = viewModel.dataSyncService.stopTimesService.getRoutesForStop(stop.id)
-            }
-            if schedule.isEmpty {
-                schedule = viewModel.dataSyncService.stopTimesService.getTodaySchedule(for: stop.id)
+            let data = viewModel.dataSyncService
+            if let group {
+                // Enough per member that a route filter still has rows.
+                arrivals = await data.upcomingArrivals(at: group, perMember: 15)
+                if servingRoutes.isEmpty { servingRoutes = data.routes(for: group) }
+                if schedule.isEmpty { schedule = data.todaySchedule(at: group) }
+            } else {
+                arrivals = await viewModel.getArrivals(for: stop.id)
+                if servingRoutes.isEmpty { servingRoutes = data.stopTimesService.getRoutesForStop(stop.id) }
+                if schedule.isEmpty { schedule = data.stopTimesService.getTodaySchedule(for: stop.id) }
             }
             withAnimation(.easeInOut(duration: 0.25)) {
                 hasLoaded = true
@@ -610,6 +824,7 @@ struct BusInfoSheetLoader: View {
     let bus: EnrichedVehicle
     @State private var busInfo: BusInfo?
     @State private var displayedBus: EnrichedVehicle?
+    @State private var isLost = false
     @State private var hasLoaded = false
     
     var body: some View {
@@ -622,19 +837,15 @@ struct BusInfoSheetLoader: View {
                 )
                 .transition(.opacity)
             } else if let busInfo = busInfo {
-                BusInfoSheet(bus: displayedBus ?? bus, busInfo: busInfo)
+                BusInfoSheet(bus: displayedBus ?? bus, busInfo: busInfo, isLost: isLost)
                     .transition(.opacity)
             } else {
                 // Error state
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 48))
-                        .foregroundStyle(.secondary)
-
-                    Text("Unable to load bus information")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
+                ContentUnavailableView(
+                    "Can't Load This Bus",
+                    systemImage: "bus",
+                    description: Text("Close this and try again in a moment.")
+                )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .transition(.opacity)
             }
@@ -645,7 +856,11 @@ struct BusInfoSheetLoader: View {
             dataVersion: viewModel.dataSyncService.dataVersion,
             tripGeneration: viewModel.dataSyncService.tripUpdatesGeneration
         )) {
-            let currentBus = viewModel.enrichedVehicles.first(where: { $0.id == bus.id }) ?? bus
+            // A bus that left the feed (ghost-bus rule) keeps its last data on
+            // screen, marked as no longer reporting, instead of closing the sheet.
+            let liveBus = viewModel.dataSyncService.enrichedVehicles().first(where: { $0.id == bus.id })
+            isLost = liveBus == nil
+            let currentBus = liveBus ?? displayedBus ?? bus
             displayedBus = currentBus
             busInfo = await viewModel.getBusInfo(for: currentBus)
             withAnimation(.easeInOut(duration: 0.25)) {
@@ -660,11 +875,18 @@ private struct BusInfoRefreshToken: Hashable {
     let tripGeneration: Date?
 }
 
+/// A search result waiting for the search sheet to close.
+private enum SearchPick {
+    case stop(Stop)
+    case place(SearchedPlace)
+}
+
 private struct MapSnapshotRefreshToken: Hashable {
     let dataVersion: Int
     let enabledRouteIds: Set<String>
     let favoritesOnly: Bool
     let favoritesRevision: Int
+    let focusedRouteId: String?
 }
 
 private struct LocationCoordinateToken: Hashable {
@@ -680,14 +902,10 @@ private struct LocationCoordinateToken: Hashable {
 #Preview {
     struct PreviewWrapper: View {
         @State private var selectedTab: MainContainerView.MainTab = .map
-        @State private var showingFilterSheet = false
         @State private var mapNavigationService = MapNavigationService()
         
         var body: some View {
-            ContentView(
-                selectedTab: $selectedTab,
-                showingFilterSheet: $showingFilterSheet
-            )
+            ContentView(selectedTab: $selectedTab)
             .environment(LocationManager())
             .environment(DataSyncService())
             .environment(RouteFilterStore())
@@ -699,4 +917,64 @@ private struct LocationCoordinateToken: Hashable {
     }
     
     return PreviewWrapper()
+}
+
+// MARK: - Compass
+
+/// The map's heading, written on every camera change. Only the compass
+/// reads `heading`, so only the compass redraws while the map turns.
+@Observable
+final class MapHeadingModel {
+    private(set) var heading: Double = 0
+    /// The last camera, for "back to north". Not observed: nothing draws it.
+    @ObservationIgnored private(set) var camera: MapCamera?
+
+    func update(with camera: MapCamera) {
+        self.camera = camera
+        // Write only when it changes enough to see, so a pan does not
+        // redraw the compass.
+        let new = camera.heading
+        if abs(new - heading) > 0.5 { heading = new }
+    }
+
+    /// True while the map is turned away from north.
+    var isRotated: Bool {
+        let offNorth = min(heading, 360 - heading)
+        return offNorth > 2
+    }
+}
+
+/// A compass in the map-control style. It appears only while the map is
+/// rotated, points north, and turns the map back to north when tapped.
+struct MapCompassButton: View {
+    let model: MapHeadingModel
+    let onReset: () -> Void
+
+    var body: some View {
+        Group {
+            if model.isRotated {
+                Button(action: onReset) {
+                    // "N" with a pointer, like Apple's compass, so it never
+                    // reads as the location arrow beside it.
+                    VStack(spacing: 0) {
+                        Image(systemName: "arrowtriangle.up.fill")
+                            .scaledFont(size: 7, weight: .bold, relativeTo: .footnote)
+                            .foregroundStyle(Color.statusSevere)
+                        Text("N")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(.primary)
+                    }
+                    .rotationEffect(.degrees(-model.heading))
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .frame(width: 44, height: 44)
+                        .floatingControl(in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Compass")
+                .accessibilityHint("Turns the map to face north")
+                .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: model.isRotated)
+    }
 }

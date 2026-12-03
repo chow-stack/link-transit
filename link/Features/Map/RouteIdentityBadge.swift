@@ -6,22 +6,29 @@ struct RouteIdentityBadge: View {
     var compact = false
 
     private var background: Color {
-        guard let colorHex, !colorHex.isEmpty else { return Color("PrimaryAccent") }
+        guard let colorHex, !colorHex.isEmpty else { return Color.brand }
         return Color(hex: colorHex)
     }
 
     var body: some View {
         Text(shortName)
-            .font(compact ? .caption.weight(.bold) : .headline.weight(.bold))
+            .font(.routeNumber(compact: compact))
             .monospacedDigit()
+            .lineLimit(1)
             .foregroundStyle(foregroundColor)
-            .padding(.horizontal, compact ? 9 : 12)
-            .padding(.vertical, compact ? 6 : 8)
-            .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(.horizontal, compact ? 8 : 10)
+            .padding(.vertical, compact ? 4 : 6)
+            .background(background, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
             .accessibilityLabel("Route \(shortName)")
     }
 
-    private var foregroundColor: Color {
+    private var foregroundColor: Color { Color.readableText(onHex: colorHex) }
+}
+
+extension Color {
+    /// White or black, whichever reads better on a route color given as hex.
+    /// White when the hex is missing or invalid (routes default to brand).
+    static func readableText(onHex colorHex: String?) -> Color {
         guard let colorHex else { return .white }
         let hex = colorHex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         guard hex.count == 6, let value = UInt64(hex, radix: 16) else { return .white }
@@ -30,24 +37,5 @@ struct RouteIdentityBadge: View {
         let blue = Double(value & 0xff) / 255
         let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
         return luminance > 0.62 ? .black : .white
-    }
-}
-
-private struct AppSheetCardModifier: ViewModifier {
-    let cornerRadius: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color("PrimaryAccent").opacity(0.10), lineWidth: 1)
-            }
-    }
-}
-
-extension View {
-    func appSheetCard(cornerRadius: CGFloat = 16) -> some View {
-        modifier(AppSheetCardModifier(cornerRadius: cornerRadius))
     }
 }

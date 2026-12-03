@@ -52,23 +52,34 @@ class MapViewModel {
     private(set) var enrichedVehicles: [EnrichedVehicle] = []
     private(set) var routePolylines: [RoutePolyline] = []
 
+    /// The favorite route picked in the chip row above the map, or `nil` for
+    /// "All". View state only: it never changes the saved route filter, and it
+    /// resets when the app restarts.
+    var focusedRouteId: String?
+
+    /// `focusedRouteId`, but only while that route is still a favorite.
+    var effectiveFocusedRouteId: String? {
+        guard let focusedRouteId, favoriteStore.isRouteFavorited(focusedRouteId) else { return nil }
+        return focusedRouteId
+    }
+
     /// Rebuild map content only when realtime data or user filters change.
     func rebuildMapSnapshot() {
-        let allStops = dataSyncService.stops
         let enabledRouteIds = getEnabledRouteIds()
         let routesWithActiveBuses = getRoutesWithActiveBuses()
         let stopsForActiveRoutes = dataSyncService.stopTimesService.getStopsForRoutes(routesWithActiveBuses)
 
-        stops = allStops
-            .filter { stopsForActiveRoutes.contains($0.id) }
-            .compactMap { stop -> StopWithColor? in
-                let servingRoutes = dataSyncService.stopTimesService.getRoutesForStop(stop.id)
-                let filteredServingRoutes = servingRoutes.filter { enabledRouteIds.contains($0.route_id) }
-                
+        // One dot per physical stop: copies of the same stop (same pole, or a
+        // BT and an IU stop on the same corner) are merged in `UnifiedStop`.
+        stops = dataSyncService.unifiedStops
+            .filter { group in group.memberIds.contains { stopsForActiveRoutes.contains($0) } }
+            .compactMap { group -> StopWithColor? in
+                let filteredServingRoutes = dataSyncService.routes(for: group)
+                    .filter { enabledRouteIds.contains($0.route_id) }
                 guard !filteredServingRoutes.isEmpty else { return nil }
 
                 return StopWithColor(
-                    stop: stop,
+                    stop: group.stop,
                     routeColors: filteredServingRoutes.map { color(for: $0) },
                     routeShortNames: filteredServingRoutes.map(\.route_short_name)
                 )
@@ -145,32 +156,52 @@ class MapViewModel {
     /// to ensure we only show NoBusesView when there are truly no buses,
     /// not when all routes are just filtered out
     var hasNoBuses: Bool {
-        vehicles.isEmpty && lastUpdated != nil && !isOffline
+        dataSyncService.hasNoBuses
     }
     
-    /// Get filtered route counts for status bar display
-    /// Format: selected active routes / total active routes (or total favorited active routes in favorites mode)
-    /// Only counts routes that currently have active buses
-    var filteredRouteCounts: (active: Int, total: Int) {
-        let activeRouteIds = getActiveRouteIds()
-        
-        if favoriteStore.showFavoritesOnly {
-            // When favorites-only is active, show counts for favorited routes only
-            let favoritedRouteIds = Set(favoriteStore.routeFavorites.map { $0.itemId })
-            // Only count favorited routes that are both enabled AND active
-            let activeFavoritedEnabledRoutes = favoritedRouteIds.intersection(filterStore.enabledRouteIds).intersection(activeRouteIds)
-            // Only count favorited routes that are active
-            let activeFavoritedRoutes = favoritedRouteIds.intersection(activeRouteIds)
-            return (active: activeFavoritedEnabledRoutes.count, total: activeFavoritedRoutes.count)
-        } else {
-            // Only count enabled routes that are active
-            let activeEnabledRoutes = filterStore.enabledRouteIds.intersection(activeRouteIds)
-            return (active: activeEnabledRoutes.count, total: activeRouteIds.count)
+    /// Routes in the saved filter's scope: every route, or only favorites
+    /// when "Favorites" is on. The filter sheet lists the same routes.
+    private var routeFilterScope: [Route] {
+        let routes = dataSyncService.routes
+        guard favoriteStore.showFavoritesOnly else { return routes }
+        return routes.filter { favoriteStore.isRouteFavorited($0.route_id) }
+    }
+
+    /// True when the saved filter hides any route. Focus from the favorite
+    /// chips does not count: that row already shows its own state.
+    var isRouteFilterActive: Bool {
+        favoriteStore.showFavoritesOnly || !filterStore.allRoutesSelected
+    }
+
+    /// Routes the saved filter shows. Counted like the filter sheet, so the
+    /// map and the sheet always say the same number.
+    var shownRouteCount: Int {
+        routeFilterScope.filter { filterStore.isRouteEnabled($0.route_id) }.count
+    }
+
+    /// The one bus system whose routes are all shown while every other
+    /// system is hidden, as when a student turns off Bloomington Transit.
+    /// `nil` in every other case.
+    var soleShownAgency: TransitAgency? {
+        guard !favoriteStore.showFavoritesOnly else { return nil }
+        let routes = dataSyncService.routes
+        let shownAgencies = APIConfig.agencies.filter { agency in
+            routes.contains { $0.agency_id == agency.id && filterStore.isRouteEnabled($0.route_id) }
         }
+        guard shownAgencies.count == 1, let agency = shownAgencies.first else { return nil }
+        let agencyRoutes = routes.filter { $0.agency_id == agency.id }
+        return agencyRoutes.allSatisfy { filterStore.isRouteEnabled($0.route_id) } ? agency : nil
     }
-    
+
+    /// Shows every route again: all routes on, "Favorites" off.
+    func clearRouteFilter() {
+        filterStore.selectAll()
+        favoriteStore.showFavoritesOnly = false
+    }
+
     /// Check if all filtered routes are selected
     var allFilteredRoutesSelected: Bool {
+        if effectiveFocusedRouteId != nil { return false }
         if favoriteStore.showFavoritesOnly {
             let favoritedRouteIds = Set(favoriteStore.routeFavorites.map { $0.itemId })
             return favoritedRouteIds.isSubset(of: filterStore.enabledRouteIds)
@@ -215,6 +246,10 @@ class MapViewModel {
     
     /// Get enabled route IDs considering favorites filter
     private func getEnabledRouteIds() -> Set<String> {
+        // A chip shows only its route, even one the saved filter hides.
+        if let focused = effectiveFocusedRouteId {
+            return [focused]
+        }
         if favoriteStore.showFavoritesOnly {
             let favoritedRouteIds = Set(favoriteStore.routeFavorites.map { $0.itemId })
             return favoritedRouteIds.intersection(filterStore.enabledRouteIds)
@@ -225,7 +260,7 @@ class MapViewModel {
     
     /// Get route IDs that have active buses
     private func getActiveRouteIds() -> Set<String> {
-        return Set(vehicles.map { $0.routeId })
+        dataSyncService.mapRouteIds
     }
     
     /// Get routes that are both enabled AND have active buses

@@ -2,7 +2,7 @@ import SwiftUI
 import Foundation
 
 /// Full-screen view shown when no buses are active
-/// Replaces map view entirely, allows navbar navigation
+/// Replaces map view entirely; the tab bar stays usable
 struct NoBusesView: View {
     @Environment(DataSyncService.self) private var dataSyncService
     
@@ -26,42 +26,72 @@ struct NoBusesView: View {
                 .padding(.top, 40)
                 .padding(.bottom, 8)
                 
-                // Route list with service hours
-                VStack(spacing: 16) {
-                    ForEach(0..<routesWithHours.count, id: \.self) { index in
-                        let routeWithHours = routesWithHours[index]
-                        RouteServiceHoursCard(
-                            route: routeWithHours.route,
-                            serviceHours: routeWithHours.hours
-                        )
+                // One section per agency: its next service, then each route's hours
+                VStack(alignment: .leading, spacing: 28) {
+                    ForEach(agencySections, id: \.agency.id) { section in
+                        VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(section.agency.displayName)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(AgencyServiceText.nextService(
+                                    dataSyncService.nextServiceStart(for: section.agency)
+                                ))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, 4)
+
+                            ForEach(section.routes) { routeWithHours in
+                                RouteServiceHoursCard(
+                                    route: routeWithHours.route,
+                                    serviceHours: routeWithHours.hours
+                                )
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 100) // Space for navbar
             }
         }
-        .background(Color("Background"))
+        .background(Color.canvas)
+    }
+
+    private struct RouteHours: Identifiable {
+        let route: Route
+        let hours: ServiceHours
+        var id: String { route.route_id }
+    }
+
+    private struct AgencySection {
+        let agency: TransitAgency
+        let routes: [RouteHours]
+    }
+
+    /// Routes with service hours, grouped by agency in `APIConfig.agencies` order.
+    private var agencySections: [AgencySection] {
+        let all = routesWithHours
+        return APIConfig.agencies.compactMap { agency -> AgencySection? in
+            let routes = all.filter { $0.route.agency_id == agency.id }
+            return routes.isEmpty ? nil : AgencySection(agency: agency, routes: routes)
+        }
     }
     
     /// Match routes with their service hours
-    private var routesWithHours: [(route: Route, hours: ServiceHours)] {
-        dataSyncService.routes.compactMap { route in
-            if let serviceHours = dataSyncService.routeServiceHours.first(where: { $0.route_id == route.route_id }) {
-                return (route, serviceHours.service_hours)
-            }
-            return nil
+    private var routesWithHours: [RouteHours] {
+        var hoursByRoute: [String: ServiceHours] = [:]
+        for entry in dataSyncService.routeServiceHours where hoursByRoute[entry.route_id] == nil {
+            hoursByRoute[entry.route_id] = entry.service_hours
         }
-        .sorted { route1, route2 in
-            // Sort by route short name (handle numeric vs string sorting)
-            let name1 = route1.route.route_short_name
-            let name2 = route2.route.route_short_name
-            
-            // Try to compare as numbers first
-            if let num1 = Int(name1), let num2 = Int(name2) {
-                return num1 < num2
-            }
-            // Otherwise string comparison
-            return name1 < name2
+        let matched: [RouteHours] = dataSyncService.routes.compactMap { route -> RouteHours? in
+            guard let hours = hoursByRoute[route.route_id] else { return nil }
+            return RouteHours(route: route, hours: hours)
+        }
+        // Numeric-aware: 2S, 3E, 11 rather than 11, 2S, 3E
+        return matched.sorted { lhs, rhs in
+            lhs.route.route_short_name.localizedStandardCompare(rhs.route.route_short_name) == .orderedAscending
         }
     }
 }
@@ -123,7 +153,7 @@ struct RouteServiceHoursCard: View {
             }
         }
         .padding(16)
-        .appSheetCard(cornerRadius: 12)
+        .cardSurface(cornerRadius: 12)
     }
 
     /// Check if route has any service at all

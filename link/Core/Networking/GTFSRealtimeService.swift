@@ -6,8 +6,9 @@ actor GTFSRealtimeService {
     static let shared = GTFSRealtimeService()
     
     private let session: URLSession
-    private var cachedVehicles: (data: [Vehicle], timestamp: Date)?
-    private var inFlightFetch: Task<[Vehicle], Error>?
+    /// Last good snapshot and in-flight request, per agency (`TransitAgency.id`).
+    private var cachedVehicles: [String: (data: VehicleFeedSnapshot, timestamp: Date)] = [:]
+    private var inFlightFetches: [String: Task<VehicleFeedSnapshot, Error>] = [:]
     private let cacheTimeout: TimeInterval = 3.0 // Shorter than 5s refresh to ensure fresh data
     
     private init() {
@@ -15,6 +16,9 @@ actor GTFSRealtimeService {
         config.timeoutIntervalForRequest = APIConfig.requestTimeout
         config.timeoutIntervalForResource = APIConfig.resourceTimeout
         config.waitsForConnectivity = false // Don't wait - fail fast and retry instead
+        // Realtime feeds change every ~30s and send no cache headers. Always go
+        // to the server so a heuristic cache hit never serves old positions.
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.allowsCellularAccess = true
         config.allowsConstrainedNetworkAccess = true
         config.allowsExpensiveNetworkAccess = true
@@ -22,51 +26,59 @@ actor GTFSRealtimeService {
         self.session = URLSession(configuration: config)
     }
     
-    /// Fetch real-time vehicle positions from GTFS-realtime .pb feed
-    /// Returns cached data on timeout/error if available, otherwise empty array
-    func fetchVehicles(forceRefresh: Bool = false) async throws -> [Vehicle] {
+    /// Fetch one agency's real-time vehicle positions from its GTFS-realtime .pb feed.
+    /// IDs in the result are already mapped with the agency's `AgencyIDMapper`.
+    /// Returns cached data on timeout/error if available. A cached snapshot keeps
+    /// its original server clock and feed time, so callers can still age it.
+    func fetchVehicles(for agency: TransitAgency, forceRefresh: Bool = false) async throws -> VehicleFeedSnapshot {
         // Check cache first
         if !forceRefresh,
-           let cached = cachedVehicles,
+           let cached = cachedVehicles[agency.id],
            Date().timeIntervalSince(cached.timestamp) < cacheTimeout {
             return cached.data
         }
         
-        let fetchTask: Task<[Vehicle], Error>
-        if let inFlightFetch {
+        let fetchTask: Task<VehicleFeedSnapshot, Error>
+        if let inFlightFetch = inFlightFetches[agency.id] {
             fetchTask = inFlightFetch
         } else {
-            let newTask = Task { try await self.fetchAndParseVehiclePositions() }
-            inFlightFetch = newTask
+            let newTask = Task { try await self.fetchAndParseVehiclePositions(for: agency) }
+            inFlightFetches[agency.id] = newTask
             fetchTask = newTask
         }
 
         do {
-            let vehicles = try await fetchTask.value
-            inFlightFetch = nil
+            let snapshot = try await fetchTask.value
+            inFlightFetches[agency.id] = nil
             
             // Update cache only if we got data
-            if !vehicles.isEmpty {
-                cachedVehicles = (vehicles, Date())
-            } else {
-                // If we got empty array but have cached data, use cache as fallback
-                if let cached = cachedVehicles {
-                    print("⚠️ Received empty vehicle list, using cached data")
-                    return cached.data
-                }
+            if !snapshot.vehicles.isEmpty {
+                cachedVehicles[agency.id] = (snapshot, Date())
+            } else if let cached = cachedVehicles[agency.id] {
+                // An empty feed can be a short glitch, so keep the last vehicles.
+                // Pair them with the new server clock and feed time: their own
+                // timestamps then age, and they leave the map after the
+                // ghost-bus limit if the feed stays empty.
+                print("⚠️ Received empty vehicle list, using cached data")
+                return VehicleFeedSnapshot(
+                    agencyId: agency.id,
+                    vehicles: cached.data.vehicles,
+                    feedTimestamp: snapshot.feedTimestamp,
+                    serverClock: snapshot.serverClock
+                )
             }
             
-            return vehicles
+            return snapshot
         } catch {
-            inFlightFetch = nil
+            inFlightFetches[agency.id] = nil
             // Check if error is cancellation (expected when tasks are cancelled)
             let isCancellation = (error as NSError).code == NSURLErrorCancelled
             
             // On error, return cached data if available as fallback
-            if let cached = cachedVehicles {
+            if let cached = cachedVehicles[agency.id] {
                 // Only log non-cancellation errors to reduce console noise
                 if !isCancellation {
-                    print("⚠️ Vehicle fetch failed: \(error.localizedDescription). Using cached data.")
+                    print("⚠️ \(agency.shortName) vehicle fetch failed: \(error.localizedDescription). Using cached data.")
                 }
                 return cached.data
             }
@@ -77,12 +89,9 @@ actor GTFSRealtimeService {
     
     /// Fetch and parse vehicle positions from the Protocol Buffer feed
     /// Includes retry logic with exponential backoff and graceful timeout handling
-    private func fetchAndParseVehiclePositions() async throws -> [Vehicle] {
-        let urlString = APIConfig.vehiclePositionsFeedURL
-        
-        guard let url = URL(string: urlString) else {
-            throw NetworkError.invalidURL
-        }
+    private func fetchAndParseVehiclePositions(for agency: TransitAgency) async throws -> VehicleFeedSnapshot {
+        let url = agency.vehiclePositionsURL
+        let ids = agency.idMapper
         
         var lastError: Error?
         
@@ -99,7 +108,11 @@ actor GTFSRealtimeService {
                     throw NetworkError.serverError(statusCode: httpResponse.statusCode)
                 }
                 
+                let serverClock = ServerClockSample(response: httpResponse)
                 let feedMessage = try TransitRealtime_FeedMessage(serializedBytes: data)
+                let feedTimestamp: Date? = feedMessage.header.hasTimestamp
+                    ? Date(timeIntervalSince1970: TimeInterval(feedMessage.header.timestamp))
+                    : nil
                 
                 let vehicles = feedMessage.entity.compactMap { entity -> Vehicle? in
                     guard entity.hasVehicle else { return nil }
@@ -119,12 +132,12 @@ actor GTFSRealtimeService {
                         
                         // Get routeID if available
                         if trip.hasRouteID && !trip.routeID.isEmpty {
-                            routeId = trip.routeID
+                            routeId = ids.stringID(trip.routeID)
                         }
                         
                         // Get tripID - we'll use this to look up route if routeID is missing
                         if trip.hasTripID && !trip.tripID.isEmpty {
-                            tripId = trip.tripID
+                            tripId = ids.stringID(trip.tripID)
                         }
 
                         if trip.hasStartDate && !trip.startDate.isEmpty {
@@ -132,14 +145,16 @@ actor GTFSRealtimeService {
                         }
                     }
                     
-                    // Get vehicle ID
-                    let vehicleId = vehiclePos.hasVehicle && vehiclePos.vehicle.hasID
-                        ? vehiclePos.vehicle.id
-                        : entity.id
+                    // Get vehicle ID. Namespaced too: two agencies can both have a bus "101".
+                    let vehicleId = ids.stringID(
+                        vehiclePos.hasVehicle && vehiclePos.vehicle.hasID
+                            ? vehiclePos.vehicle.id
+                            : entity.id
+                    )
                     let vehicleLabel = vehiclePos.hasVehicle && vehiclePos.vehicle.hasLabel
                         ? vehiclePos.vehicle.label
                         : nil
-                    let currentStopId = vehiclePos.hasStopID ? Int(vehiclePos.stopID) : nil
+                    let currentStopId = vehiclePos.hasStopID ? ids.stopID(vehiclePos.stopID) : nil
                     let currentStatus: VehicleProgressStatus = {
                         guard vehiclePos.hasCurrentStatus else { return .unknown }
                         switch vehiclePos.currentStatus {
@@ -150,9 +165,7 @@ actor GTFSRealtimeService {
                     }()
                     let updatedAt = vehiclePos.hasTimestamp
                         ? Date(timeIntervalSince1970: TimeInterval(vehiclePos.timestamp))
-                        : (feedMessage.header.hasTimestamp
-                            ? Date(timeIntervalSince1970: TimeInterval(feedMessage.header.timestamp))
-                            : Date())
+                        : (feedTimestamp ?? serverClock.serverDate)
                     
                     return Vehicle(
                         id: vehicleId,
@@ -175,7 +188,12 @@ actor GTFSRealtimeService {
                 }
                 
                 // Success - return vehicles
-                return vehicles
+                return VehicleFeedSnapshot(
+                    agencyId: agency.id,
+                    vehicles: vehicles,
+                    feedTimestamp: feedTimestamp,
+                    serverClock: serverClock
+                )
                 
             } catch let error as URLError {
                 lastError = error
@@ -187,7 +205,7 @@ actor GTFSRealtimeService {
                 if attempt == APIConfig.maxRetries - 1 || !isTimeout {
                     // For timeout on last attempt, return empty array gracefully
                     if isTimeout && attempt == APIConfig.maxRetries - 1 {
-                        print("⚠️ Vehicle positions fetch timed out after \(APIConfig.maxRetries) attempts. Using empty array.")
+                        print("⚠️ \(agency.shortName) vehicle positions fetch timed out after \(APIConfig.maxRetries) attempts. Using empty array.")
                         throw NetworkError.timeout
                     }
                     throw NetworkError.networkError(error)
@@ -222,11 +240,22 @@ actor GTFSRealtimeService {
         if let lastError = lastError {
             throw NetworkError.networkError(lastError)
         }
-        return []
+        throw NetworkError.noData
     }
     
     /// Clear cache
     func clearCache() {
-        cachedVehicles = nil
+        cachedVehicles = [:]
     }
+}
+
+/// One agency's decoded vehicle-positions feed, with the clocks needed to age it.
+struct VehicleFeedSnapshot: Sendable {
+    /// `TransitAgency.id` of the feed.
+    let agencyId: String
+    let vehicles: [Vehicle]
+    /// The feed header timestamp: when the publisher built the file.
+    let feedTimestamp: Date?
+    /// The server's clock when this response arrived.
+    let serverClock: ServerClockSample
 }

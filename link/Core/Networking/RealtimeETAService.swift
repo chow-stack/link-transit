@@ -6,15 +6,16 @@ actor RealtimeETAService {
     static let shared = RealtimeETAService()
     
     private let session: URLSession
-    private var cachedTripUpdates: (data: [String: TripUpdate], timestamp: Date)?
-    private var inFlightFetch: Task<[String: TripUpdate], Error>?
+    /// Last good result and in-flight request, per agency (`TransitAgency.id`).
+    private var cachedTripUpdates: [String: (data: [String: TripUpdate], timestamp: Date)] = [:]
+    private var inFlightFetches: [String: Task<[String: TripUpdate], Error>] = [:]
     private let cacheTimeout: TimeInterval = 15.0 // Cache for 15 seconds
 
     /// A feed download started before static stop-time data is available (e.g. at
     /// launch, in parallel with static GTFS decoding). Consumed by the next
     /// `fetchTripUpdates` call so the network round trip overlaps with static
     /// decoding instead of starting only once a stop/bus sheet is tapped.
-    private var prefetchedFeed: Task<TransitRealtime_FeedMessage, Error>?
+    private var prefetchedFeeds: [String: Task<TransitRealtime_FeedMessage, Error>] = [:]
 
     private var stopTimesData: StopTimesData = [:]
     
@@ -23,6 +24,9 @@ actor RealtimeETAService {
         config.timeoutIntervalForRequest = APIConfig.requestTimeout
         config.timeoutIntervalForResource = APIConfig.resourceTimeout
         config.waitsForConnectivity = false // Don't wait - fail fast and retry instead
+        // Realtime feeds change every ~30s and send no cache headers. Always go
+        // to the server so a heuristic cache hit never serves old predictions.
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.allowsCellularAccess = true
         config.allowsConstrainedNetworkAccess = true
         config.allowsExpensiveNetworkAccess = true
@@ -44,62 +48,102 @@ actor RealtimeETAService {
     /// overlaps with static data preparation. The result is consumed by the
     /// next `fetchTripUpdates` call once `stopTimesData` is available.
     func prefetchTripUpdates() {
-        guard prefetchedFeed == nil, cachedTripUpdates == nil else { return }
-        prefetchedFeed = Task { try await self.fetchFeedMessage() }
+        for agency in APIConfig.agencies
+        where prefetchedFeeds[agency.id] == nil && cachedTripUpdates[agency.id] == nil {
+            prefetchedFeeds[agency.id] = Task { try await self.fetchFeedMessage(for: agency) }
+        }
     }
 
-    /// Fetch trip updates from GTFS-realtime feed
-    /// Returns cached data on timeout/error if available, otherwise empty dictionary
+    /// Fetch trip updates from every agency's GTFS-realtime feed, merged into
+    /// one dictionary keyed by mapped trip ID (IDs never collide across agencies).
+    ///
+    /// One agency failing does not hide the others: a failed agency falls back
+    /// to its cached result, or is left out. Throws only when no agency has data.
     func fetchTripUpdates(forceRefresh: Bool = false) async throws -> [String: TripUpdate] {
+        let results = await withTaskGroup(
+            of: (String, Result<[String: TripUpdate], Error>).self
+        ) { group in
+            for agency in APIConfig.agencies {
+                group.addTask {
+                    do {
+                        return (agency.id, .success(try await self.fetchTripUpdates(for: agency, forceRefresh: forceRefresh)))
+                    } catch {
+                        return (agency.id, .failure(error))
+                    }
+                }
+            }
+            var results: [(String, Result<[String: TripUpdate], Error>)] = []
+            for await result in group { results.append(result) }
+            return results
+        }
+
+        var merged: [String: TripUpdate] = [:]
+        var firstError: Error?
+        var anySuccess = false
+        for (_, result) in results {
+            switch result {
+            case .success(let updates):
+                anySuccess = true
+                merged.merge(updates) { current, _ in current }
+            case .failure(let error):
+                firstError = firstError ?? error
+            }
+        }
+        if !anySuccess, let firstError { throw firstError }
+        return merged
+    }
+
+    /// Fetch one agency's trip updates.
+    /// Returns cached data on timeout/error if available.
+    private func fetchTripUpdates(for agency: TransitAgency, forceRefresh: Bool) async throws -> [String: TripUpdate] {
         // Check cache first
         if !forceRefresh,
-           let cached = cachedTripUpdates,
+           let cached = cachedTripUpdates[agency.id],
            Date().timeIntervalSince(cached.timestamp) < cacheTimeout {
             return cached.data
         }
 
         let fetchTask: Task<[String: TripUpdate], Error>
-        if let inFlightFetch {
+        if let inFlightFetch = inFlightFetches[agency.id] {
             fetchTask = inFlightFetch
-        } else if !forceRefresh, let prefetchedFeed {
+        } else if !forceRefresh, let prefetchedFeed = prefetchedFeeds[agency.id] {
             // Reuse the feed download that was already started in parallel
             // with static decoding instead of issuing a brand-new request.
-            self.prefetchedFeed = nil
-            let newTask = Task { self.convert(try await prefetchedFeed.value) }
-            inFlightFetch = newTask
+            prefetchedFeeds[agency.id] = nil
+            let newTask = Task { self.convert(try await prefetchedFeed.value, agency: agency) }
+            inFlightFetches[agency.id] = newTask
             fetchTask = newTask
         } else {
-            let newTask = Task { try await self.fetchAndParseTripUpdates() }
-            inFlightFetch = newTask
+            let newTask = Task { try await self.fetchAndParseTripUpdates(for: agency) }
+            inFlightFetches[agency.id] = newTask
             fetchTask = newTask
         }
 
         do {
             let tripUpdates = try await fetchTask.value
-            inFlightFetch = nil
+            inFlightFetches[agency.id] = nil
 
             // Update cache only if we got data
             if !tripUpdates.isEmpty {
-                cachedTripUpdates = (tripUpdates, Date())
-            } else {
-                // If we got empty dict but have cached data, use cache as fallback
-                if let cached = cachedTripUpdates {
-                    print("⚠️ Received empty trip updates, using cached data")
-                    return cached.data
-                }
+                cachedTripUpdates[agency.id] = (tripUpdates, Date())
+            } else if let cached = cachedTripUpdates[agency.id] {
+                // If we got empty dict but have cached data, use cache as fallback.
+                // The freshness rule drops these once they are too old.
+                print("⚠️ \(agency.shortName): received empty trip updates, using cached data")
+                return cached.data
             }
 
             return tripUpdates
         } catch {
-            inFlightFetch = nil
+            inFlightFetches[agency.id] = nil
             // Check if error is cancellation (expected when tasks are cancelled)
             let isCancellation = (error as NSError).code == NSURLErrorCancelled
 
             // On error, return cached data if available as fallback
-            if let cached = cachedTripUpdates {
+            if let cached = cachedTripUpdates[agency.id] {
                 // Only log non-cancellation errors to reduce console noise
                 if !isCancellation {
-                    print("⚠️ Trip updates fetch failed: \(error.localizedDescription). Using cached data.")
+                    print("⚠️ \(agency.shortName) trip updates fetch failed: \(error.localizedDescription). Using cached data.")
                 }
                 return cached.data
             }
@@ -127,21 +171,17 @@ actor RealtimeETAService {
     // MARK: - Private Methods
     
     /// Fetch and parse trip updates from Protocol Buffer feed
-    private func fetchAndParseTripUpdates() async throws -> [String: TripUpdate] {
-        let feedMessage = try await fetchFeedMessage()
-        return convert(feedMessage)
+    private func fetchAndParseTripUpdates(for agency: TransitAgency) async throws -> [String: TripUpdate] {
+        let feedMessage = try await fetchFeedMessage(for: agency)
+        return convert(feedMessage, agency: agency)
     }
 
     /// Download and decode the trip-updates protobuf feed. This has no
     /// dependency on static stop-time data, so it can run before static GTFS
     /// decoding finishes.
     /// Includes retry logic with exponential backoff and graceful timeout handling
-    private func fetchFeedMessage() async throws -> TransitRealtime_FeedMessage {
-        let urlString = APIConfig.tripUpdatesFeedURL
-
-        guard let url = URL(string: urlString) else {
-            throw NetworkError.invalidURL
-        }
+    private func fetchFeedMessage(for agency: TransitAgency) async throws -> TransitRealtime_FeedMessage {
+        let url = agency.tripUpdatesURL
 
         var lastError: Error?
 
@@ -172,7 +212,7 @@ actor RealtimeETAService {
                 if attempt == APIConfig.maxRetries - 1 || !isTimeout {
                     // For timeout on last attempt, return empty dict gracefully
                     if isTimeout && attempt == APIConfig.maxRetries - 1 {
-                        print("⚠️ Trip updates fetch timed out after \(APIConfig.maxRetries) attempts. Using empty dictionary.")
+                        print("⚠️ \(agency.shortName) trip updates fetch timed out after \(APIConfig.maxRetries) attempts. Using empty dictionary.")
                         throw NetworkError.timeout
                     }
                     throw NetworkError.networkError(error)
@@ -212,8 +252,10 @@ actor RealtimeETAService {
 
     /// Convert a decoded feed message into trip updates using static stop-time
     /// data. Pure/synchronous: no network involved, safe to run once
-    /// `stopTimesData` has been set.
-    private func convert(_ feedMessage: TransitRealtime_FeedMessage) -> [String: TripUpdate] {
+    /// `stopTimesData` has been set. Trip, stop and vehicle IDs are mapped with
+    /// the agency's `AgencyIDMapper` so they match the bundled static data.
+    private func convert(_ feedMessage: TransitRealtime_FeedMessage, agency: TransitAgency) -> [String: TripUpdate] {
+        let ids = agency.idMapper
         var tripUpdates: [String: TripUpdate] = [:]
         let feedTimestamp = feedMessage.header.hasTimestamp
             ? Date(timeIntervalSince1970: TimeInterval(feedMessage.header.timestamp))
@@ -225,7 +267,7 @@ actor RealtimeETAService {
             let tripUpdate = entity.tripUpdate
             guard tripUpdate.hasTrip, tripUpdate.trip.hasTripID else { continue }
 
-            let tripId = tripUpdate.trip.tripID
+            let tripId = ids.stringID(tripUpdate.trip.tripID)
             let relationship = tripUpdate.trip.scheduleRelationship
             let isCanceled = relationship == .canceled || relationship == .deleted
             let serviceDate = tripUpdate.trip.hasStartDate
@@ -237,17 +279,17 @@ actor RealtimeETAService {
             let vehicleId: String? = {
                 guard tripUpdate.hasVehicle else { return nil }
                 if tripUpdate.vehicle.hasID, !tripUpdate.vehicle.id.isEmpty {
-                    return tripUpdate.vehicle.id
+                    return ids.stringID(tripUpdate.vehicle.id)
                 }
                 if tripUpdate.vehicle.hasLabel, !tripUpdate.vehicle.label.isEmpty {
-                    return tripUpdate.vehicle.label
+                    return ids.stringID(tripUpdate.vehicle.label)
                 }
                 return nil
             }()
             var stopTimeUpdates: [StopTimeUpdate] = []
 
             for stopTimeUpdate in tripUpdate.stopTimeUpdate {
-                guard let stopId = resolveStopId(stopTimeUpdate, tripId: tripId) else {
+                guard let stopId = resolveStopId(stopTimeUpdate, tripId: tripId, ids: ids) else {
                     continue
                 }
 
@@ -320,11 +362,14 @@ actor RealtimeETAService {
         return tripUpdates
     }
 
+    /// `tripId` is already mapped. The sequence fallback reads static data,
+    /// whose stop IDs are already mapped too.
     private func resolveStopId(
         _ update: TransitRealtime_TripUpdate.StopTimeUpdate,
-        tripId: String
+        tripId: String,
+        ids: AgencyIDMapper
     ) -> Int? {
-        if update.hasStopID, let stopId = Int(update.stopID) {
+        if update.hasStopID, let stopId = ids.stopID(update.stopID) {
             return stopId
         }
         guard update.hasStopSequence else { return nil }
@@ -384,8 +429,8 @@ actor RealtimeETAService {
     
     /// Clear cache
     func clearCache() {
-        cachedTripUpdates = nil
-        prefetchedFeed = nil
+        cachedTripUpdates = [:]
+        prefetchedFeeds = [:]
     }
 }
 

@@ -49,9 +49,13 @@ struct BusInfoViewModel {
 
         let stopInfos = sequence.enumerated().compactMap { index, entry -> BusInfo.StopInfo? in
             guard index >= progress.index, let stop = stopLookup[entry.stopId] else { return nil }
-            let realtime = update?.stopTimeUpdates.first(where: {
-                $0.stopId == entry.stopId && !$0.isSkipped
-            })?.arrivalTime
+            // A loop visits its first stop again at the end. Match each visit
+            // to the live time nearest its own scheduled time, so the last
+            // stop does not show the time the trip started.
+            let realtime = update?.stopTimeUpdates
+                .filter { $0.stopId == entry.stopId && !$0.isSkipped }
+                .compactMap(\.arrivalTime)
+                .min { abs($0.timeIntervalSince(entry.scheduledArrival)) < abs($1.timeIntervalSince(entry.scheduledArrival)) }
             return BusInfo.StopInfo(
                 name: stop.name,
                 sequence: entry.sequence,
@@ -60,19 +64,21 @@ struct BusInfoViewModel {
             )
         }
 
-        guard let current = stopInfos.first else { return unavailableInfo(for: bus) }
+        let ordered = Self.droppingBackwardPredictions(stopInfos)
+        guard let current = ordered.first else { return unavailableInfo(for: bus) }
         let delayMinutes = current.predictedArrival.map {
             Int(($0.timeIntervalSince(current.scheduledArrival) / 60).rounded())
         }
 
         return BusInfo(
             vehicleId: vehicle.id,
-            destination: trip.trip_headsign.isEmpty ? bus.routeLongName : trip.trip_headsign,
+            // Same name the stop sheet shows for this trip; "" for a loop.
+            destination: stopTimesService.destination(forTripId: trip.trip_id),
             currentStop: current,
             atStop: progress.atStop,
             delayMinutes: delayMinutes,
-            upcomingStops: Array(stopInfos.dropFirst()),
-            remainingStopCount: stopInfos.count,
+            upcomingStops: Array(ordered.dropFirst()),
+            remainingStopCount: ordered.count,
             totalStopCount: sequence.count,
             lastUpdated: vehicle.lastUpdated,
             isRealtimeProgress: progress.isRealtime
@@ -116,6 +122,51 @@ struct BusInfoViewModel {
         }.min { $0.1 < $1.1 }
         guard let nearest else { return (0, false, false) }
         return (nearest.0, nearest.1 <= 30, false)
+    }
+
+    /// A bus cannot reach a stop before the stop ahead of it. A live time
+    /// that goes back in the trip (for example the start time of a loop,
+    /// matched to the loop's last stop) is wrong, so it is dropped. A
+    /// dropped time then takes the delay of the stop before it, as the
+    /// GTFS-Realtime spec does for stops with no update.
+    static func droppingBackwardPredictions(_ stops: [BusInfo.StopInfo]) -> [BusInfo.StopInfo] {
+        var previous: Date?
+        var lastDelay: TimeInterval?
+        return stops.map { stop in
+            var predicted = stop.predictedArrival
+            if let value = predicted, let previous, value < previous.addingTimeInterval(-60) {
+                predicted = lastDelay.map { stop.scheduledArrival.addingTimeInterval($0) }
+            }
+            if let predicted { lastDelay = predicted.timeIntervalSince(stop.scheduledArrival) }
+            let result = BusInfo.StopInfo(
+                name: stop.name,
+                sequence: stop.sequence,
+                scheduledArrival: stop.scheduledArrival,
+                predictedArrival: predicted
+            )
+            previous = max(previous ?? result.effectiveArrival, result.effectiveArrival)
+            return result
+        }
+    }
+
+    /// Where the bus is going, in words a rider can act on.
+    ///
+    /// Both feeds use headsigns that say nothing about the place: every BT
+    /// trip is "Inbound" or "Outbound", every IU trip "Outbound". Then the
+    /// last stop names the place ("To Transit Center"). IU routes are loops
+    /// that end where they start ("Loop to Fisher Court"). A real headsign
+    /// ("Towards Campus") is kept.
+    static func heading(headsign: String, firstStop: String?, lastStop: String?, fallback: String) -> String {
+        let generic: Set<String> = ["", "inbound", "outbound"]
+        let trimmed = headsign.trimmingCharacters(in: .whitespaces)
+        if !generic.contains(trimmed.lowercased()) {
+            let directional = ["to ", "towards ", "toward ", "leaving "]
+            return directional.contains { trimmed.lowercased().hasPrefix($0) } ? trimmed : "To \(trimmed)"
+        }
+        guard let lastStop, !lastStop.isEmpty else { return fallback }
+        // A loop has no destination: it comes back where it started. Return
+        // "" so screens name the bus and route instead ("Bus 679", "W Route").
+        return lastStop == firstStop ? "" : "To \(lastStop)"
     }
 
     private func unavailableInfo(for bus: EnrichedVehicle) -> BusInfo {

@@ -3,90 +3,161 @@
     "route_id": "1",
     "route_short_name": "1",
     "route_long_name": "North Fee Lane BHS North",
-    "route_color": "EC0E0E"
+    "route_color": "EC0E0E",
+    "agency_id": "bt"
   },
   {
     "route_id": "2S",
     "route_short_name": "2S",
     "route_long_name": "2 South Rogers",
-    "route_color": "035EBF"
+    "route_color": "035EBF",
+    "agency_id": "bt"
   },
   {
     "route_id": "2W",
     "route_short_name": "2W",
     "route_long_name": "2 West 11th St via Showers Complex",
-    "route_color": "035EBF"
+    "route_color": "035EBF",
+    "agency_id": "bt"
   },
   {
     "route_id": "3E",
     "route_short_name": "3",
     "route_long_name": "East College Mall / IU Health Hospital",
-    "route_color": "239504"
+    "route_color": "239504",
+    "agency_id": "bt"
   },
   {
     "route_id": "4S",
     "route_short_name": "4S",
     "route_long_name": "4 South High Street / Sherwood Oaks",
-    "route_color": "B505F5"
+    "route_color": "B505F5",
+    "agency_id": "bt"
   },
   {
     "route_id": "4W",
     "route_short_name": "4W",
     "route_long_name": "4 West Bloomfield Road",
-    "route_color": "B505F5"
+    "route_color": "B505F5",
+    "agency_id": "bt"
   },
   {
     "route_id": "5",
     "route_short_name": "5",
     "route_long_name": "Sare Road",
-    "route_color": "F50A68"
+    "route_color": "F50A68",
+    "agency_id": "bt"
   },
   {
     "route_id": "6-1",
     "route_short_name": "6",
     "route_long_name": "Campus Shuttle",
-    "route_color": "A46A3A"
+    "route_color": "A46A3A",
+    "agency_id": "bt"
   },
   {
     "route_id": "7",
     "route_short_name": "7",
     "route_long_name": "South Walnut / Clear Creek",
-    "route_color": "918800"
+    "route_color": "918800",
+    "agency_id": "bt"
   },
   {
     "route_id": "9-1",
     "route_short_name": "9",
     "route_long_name": "IU Campus / College Mall / Clarizz",
-    "route_color": "41C1F2"
+    "route_color": "41C1F2",
+    "agency_id": "bt"
   },
   {
     "route_id": "9L",
     "route_short_name": "9L",
     "route_long_name": "9 Limited",
-    "route_color": "04B1DC"
+    "route_color": "04B1DC",
+    "agency_id": "bt"
   },
   {
     "route_id": "11",
     "route_short_name": "11",
     "route_long_name": "W 17th / IU Campus Express",
-    "route_color": "869A3A"
+    "route_color": "869A3A",
+    "agency_id": "bt"
   },
   {
     "route_id": "12",
     "route_short_name": "12",
     "route_long_name": "N Walnut / IU Express",
-    "route_color": "CC8100"
+    "route_color": "CC8100",
+    "agency_id": "bt"
   },
   {
     "route_id": "14",
     "route_short_name": "14",
     "route_long_name": "Muller Park / IU Campus",
-    "route_color": "AF67B4"
+    "route_color": "AF67B4",
+    "agency_id": "bt"
   },
   {
     "route_id": "122928",
     "route_short_name": "16",
     "route_long_name": "West Side",
-    "route_color": "5A5A5A"
+    "route_color": "5A5A5A",
+    "agency_id": "bt"
+  },
+  {
+    "route_id": "iu:7",
+    "route_short_name": "F",
+    "route_long_name": "F Route",
+    "route_color": "8A2983",
+    "agency_id": "iu"
+  },
+  {
+    "route_id": "iu:2",
+    "route_short_name": "W",
+    "route_long_name": "W Route",
+    "route_color": "00AD00",
+    "agency_id": "iu"
+  },
+  {
+    "route_id": "iu:8",
+    "route_short_name": "B",
+    "route_long_name": "B Route",
+    "route_color": "BD0000",
+    "agency_id": "iu"
+  },
+  {
+    "route_id": "iu:10",
+    "route_short_name": "E",
+    "route_long_name": "E Route",
+    "route_color": "00008C",
+    "agency_id": "iu"
+  },
+  {
+    "route_id": "iu:25",
+    "route_short_name": "EM",
+    "route_long_name": "E Route to Mall",
+    "route_color": "0000C6",
+    "agency_id": "iu"
+  },
+  {
+    "route_id": "iu:34",
+    "route_short_name": "FD",
+    "route_long_name": "F Route Detour",
+    "route_color": "8A2983",
+    "agency_id": "iu"
+  },
+  {
+    "route_id": "iu:35_",
+    "route_short_name": "WD",
+    "route_long_name": "W Route Detour",
+    "route_color": "00AD00",
+    "agency_id": "iu"
+  },
+  {
+    "route_id": "iu:33",
+    "route_short_name": "Shtle",
+    "route_long_name": "Special Service",
+    "route_color": "3B7DFF",
+    "agency_id": "iu"
   }
 ]

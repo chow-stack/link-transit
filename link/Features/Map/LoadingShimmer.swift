@@ -53,7 +53,7 @@ struct ProfessionalLoadingView: View {
                 Circle()
                     .trim(from: 0, to: 0.75)
                     .stroke(
-                        Color("PrimaryAccent"),
+                        Color.brand,
                         style: StrokeStyle(
                             lineWidth: 8,
                             lineCap: .round
@@ -70,13 +70,13 @@ struct ProfessionalLoadingView: View {
             }
             
             Text("Loading...")
-                .font(.system(size: 16, weight: .medium))
+                .font(.callout.weight(.medium))
                 .foregroundStyle(.secondary)
             
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Background"))
+        .background(Color.canvas)
         .onAppear {
             isAnimating = true
         }
@@ -97,7 +97,7 @@ struct PhasedLoadingView: View {
             ZStack {
                 // Background pulse
                 Circle()
-                    .fill(Color("PrimaryAccent").opacity(0.15))
+                    .fill(Color.brand.opacity(0.15))
                     .frame(width: 100, height: 100)
                     .scaleEffect(isAnimating ? 1.2 : 1.0)
                     .opacity(isAnimating ? 0.0 : 1.0)
@@ -110,8 +110,8 @@ struct PhasedLoadingView: View {
                 
                 // Icon
                 Image(systemName: phase.icon)
-                    .font(.system(size: 48, weight: .semibold))
-                    .foregroundStyle(Color("PrimaryAccent"))
+                    .scaledFont(size: 48, weight: .semibold, relativeTo: .largeTitle)
+                    .foregroundStyle(Color.brand)
                     .scaleEffect(showContent ? 1.0 : 0.8)
                     .opacity(showContent ? 1.0 : 0.0)
                     .animation(.spring(response: 0.6, dampingFraction: 0.6), value: showContent)
@@ -122,7 +122,7 @@ struct PhasedLoadingView: View {
             VStack(spacing: 16) {
                 // Loading text with fade in
                 Text(phase.title)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(.primary)
                     .opacity(showContent ? 1 : 0)
                     .animation(.easeIn(duration: 0.3), value: showContent)
@@ -137,7 +137,7 @@ struct PhasedLoadingView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Background"))
+        .background(Color.canvas)
         .onAppear {
             isAnimating = true
             withAnimation {
@@ -163,7 +163,7 @@ struct ProgressBar: View {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(
                         LinearGradient(
-                            colors: [Color("PrimaryAccent"), Color("PrimaryAccent").opacity(0.8)],
+                            colors: [Color.brand, Color.brand.opacity(0.8)],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
@@ -192,10 +192,10 @@ struct SimpleLoadingView: View {
         VStack(spacing: 16) {
             ProgressView()
                 .scaleEffect(1.5)
-                .tint(Color("PrimaryAccent"))
+                .tint(Color.brand)
             
             Text("Loading...")
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -263,7 +263,7 @@ struct SkeletonRow: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color("Background").opacity(0.6))
+                .fill(Color.canvas.opacity(0.6))
         )
         .onAppear {
             withAnimation(
@@ -325,7 +325,7 @@ struct StopLoadingView: View {
             // Stop icon with pulse
             ZStack {
                 Circle()
-                    .fill(Color("PrimaryAccent").opacity(0.15))
+                    .fill(Color.brand.opacity(0.15))
                     .frame(width: 80, height: 80)
                     .scaleEffect(isAnimating ? 1.2 : 1.0)
                     .opacity(isAnimating ? 0.0 : 1.0)
@@ -337,8 +337,8 @@ struct StopLoadingView: View {
                     )
 
                 Image(systemName: "mappin.circle.fill")
-                    .font(.system(size: 40, weight: .semibold))
-                    .foregroundStyle(Color("PrimaryAccent"))
+                    .scaledFont(size: 40, weight: .semibold, relativeTo: .largeTitle)
+                    .foregroundStyle(Color.brand)
                     .scaleEffect(showContent ? 1.0 : 0.8)
                     .opacity(showContent ? 1.0 : 0.0)
                     .animation(.spring(response: 0.6, dampingFraction: 0.6), value: showContent)
@@ -347,7 +347,7 @@ struct StopLoadingView: View {
             // Stop name and status
             VStack(spacing: 12) {
                 Text(stopName)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -357,17 +357,17 @@ struct StopLoadingView: View {
                 HStack(spacing: 6) {
                     ProgressView()
                         .scaleEffect(0.9)
-                        .tint(Color("PrimaryAccent"))
+                        .tint(Color.brand)
 
                     Text("Loading arrivals...")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
                 .opacity(showContent ? 1 : 0)
                 .animation(.easeIn(duration: 0.3).delay(0.1), value: showContent)
 
                 Text("Connecting to live bus data…")
-                    .font(.system(size: 13, weight: .regular))
+                    .font(.footnote.weight(.regular))
                     .foregroundStyle(.tertiary)
                     .opacity(showLongWaitHint ? 1 : 0)
                     .animation(.easeIn(duration: 0.3), value: showLongWaitHint)
@@ -377,7 +377,7 @@ struct StopLoadingView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Background"))
+        .background(Color.canvas)
         .onAppear {
             isAnimating = true
             withAnimation {
@@ -424,7 +424,7 @@ struct BusLoadingView: View {
                     .frame(width: 56, height: 56)
                     .overlay(
                         Text(routeShortName)
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.title3.weight(.bold))
                             .foregroundStyle(.white)
                     )
                     .scaleEffect(showContent ? 1.0 : 0.8)
@@ -435,7 +435,7 @@ struct BusLoadingView: View {
             // Route name and status
             VStack(spacing: 12) {
                 Text(routeLongName)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -448,14 +448,14 @@ struct BusLoadingView: View {
                         .tint(routeColor)
 
                     Text("Loading bus details...")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
                 .opacity(showContent ? 1 : 0)
                 .animation(.easeIn(duration: 0.3).delay(0.1), value: showContent)
 
                 Text("Connecting to live bus data…")
-                    .font(.system(size: 13, weight: .regular))
+                    .font(.footnote.weight(.regular))
                     .foregroundStyle(.tertiary)
                     .opacity(showLongWaitHint ? 1 : 0)
                     .animation(.easeIn(duration: 0.3), value: showLongWaitHint)
@@ -465,7 +465,7 @@ struct BusLoadingView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Background"))
+        .background(Color.canvas)
         .onAppear {
             isAnimating = true
             withAnimation {
@@ -584,7 +584,7 @@ struct StopArrivalGroupSkeleton: View {
                     .padding(.horizontal, 12)
                     .background(
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(Color("Background").opacity(0.6))
+                            .fill(Color.canvas.opacity(0.6))
                     )
                 }
             }
@@ -592,7 +592,7 @@ struct StopArrivalGroupSkeleton: View {
         .padding(20)
         .background(
             RoundedRectangle(cornerRadius: 16)
-                .fill(Color("Background").opacity(0.8))
+                .fill(Color.canvas.opacity(0.8))
         )
     }
 }
@@ -675,7 +675,7 @@ struct BusInfoSkeleton: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(Color("Background").opacity(0.8))
+                                .fill(Color.canvas.opacity(0.8))
                         )
                     }
                     .padding(.horizontal, 20)

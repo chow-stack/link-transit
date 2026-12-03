@@ -26,6 +26,9 @@ struct BusAnnotationView: View {
     let routeShortName: String
     let routeColor: Color
     let heading: Double?
+    /// The bus missed a report. It is drawn faded so riders do not trust its
+    /// position as much as a live bus.
+    var isDelayed: Bool = false
     let onTap: () -> Void
     
     var body: some View {
@@ -45,6 +48,7 @@ struct BusAnnotationView: View {
                 
                 // Bus icon (stays upright)
                 Image(systemName: "bus.fill")
+                    // Fixed on purpose: the glyph must fit the fixed-size marker.
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(routeColor)
             }
@@ -64,6 +68,13 @@ struct BusAnnotationView: View {
                 .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
             }
         }
+        .opacity(isDelayed ? 0.45 : 1)
+        .animation(.easeInOut(duration: 0.3), value: isDelayed)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Route \(routeShortName) bus")
+        .accessibilityValue(isDelayed ? "Location may be out of date" : "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onTap() }
         // `.simultaneousGesture` (not `.onTapGesture`) so a touch that starts on a bus
         // doesn't claim exclusivity and block the map's own pinch/pan gesture recognizers.
         .simultaneousGesture(
@@ -74,45 +85,6 @@ struct BusAnnotationView: View {
                 onTap()
             }
         )
-    }
-}
-
-/// Universal timer component showing elapsed time since last position change
-/// Uses theme colors for consistent appearance in light/dark mode
-struct UniversalTimer: View {
-    let lastPositionUpdate: Date
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let elapsed = context.date.timeIntervalSince(lastPositionUpdate)
-
-            HStack(spacing: 4) {
-                Image(systemName: "clock.fill")
-                    .font(.caption)
-                Text(formatElapsedTime(elapsed))
-                    .font(.caption.weight(.medium))
-                    .monospacedDigit()
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                Capsule()
-                    .fill(Color("Background"))
-                    .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-            )
-        }
-    }
-    
-    private func formatElapsedTime(_ elapsed: TimeInterval) -> String {
-        let seconds = Int(elapsed)
-        
-        if seconds < 60 {
-            return "Updated \(seconds)s ago"
-        } else {
-            let minutes = seconds / 60
-            return "Updated \(minutes)m ago"
-        }
     }
 }
 
@@ -143,6 +115,7 @@ struct UniversalTimer: View {
                 BusAnnotationView(routeShortName: "3E", routeColor: Color(red: 0.3, green: 0.7, blue: 0.3), heading: 270, onTap: {})
                 BusAnnotationView(routeShortName: "12", routeColor: Color(red: 0.6, green: 0.2, blue: 0.8), heading: 45, onTap: {})
                 BusAnnotationView(routeShortName: "2W", routeColor: Color(red: 0.0, green: 0.7, blue: 0.8), heading: nil, onTap: {})
+                BusAnnotationView(routeShortName: "4S", routeColor: Color(red: 0.9, green: 0.3, blue: 0.5), heading: 120, isDelayed: true, onTap: {})
             }
         }
         .padding(40)

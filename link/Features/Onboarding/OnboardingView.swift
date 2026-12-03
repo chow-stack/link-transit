@@ -22,7 +22,7 @@ struct OnboardingView: View {
             let artworkHeight = min(compactHeight ? 190 : 280, geometry.size.height * 0.34)
 
             ZStack {
-                Color("Background")
+                Color.canvas
                     .ignoresSafeArea()
 
                 VStack(spacing: 0) {
@@ -94,7 +94,7 @@ struct OnboardingView: View {
             Button("Skip") {
                 finish()
             }
-            .font(.system(size: 15, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
@@ -134,12 +134,12 @@ struct OnboardingView: View {
 
                 VStack(spacing: compactHeight ? 10 : 14) {
                     Text(title)
-                        .font(.system(size: compactHeight ? 29 : 32, weight: .bold, design: .rounded))
+                        .scaledFont(size: compactHeight ? 29 : 32, weight: .bold, design: .rounded, relativeTo: .largeTitle)
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
 
                     Text(message)
-                        .font(.system(size: 17))
+                        .font(.body)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .lineSpacing(3)
@@ -147,8 +147,8 @@ struct OnboardingView: View {
 
                     if let note {
                         Text(note)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color("PrimaryAccent"))
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.brand)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 330)
                             .padding(.top, 2)
@@ -169,7 +169,7 @@ struct OnboardingView: View {
             HStack(spacing: 8) {
                 ForEach(Page.allCases, id: \.rawValue) { item in
                     Capsule()
-                        .fill(item == page ? Color("PrimaryAccent") : Color.secondary.opacity(0.22))
+                        .fill(item == page ? Color.brand : Color.secondary.opacity(0.22))
                         .frame(width: item == page ? 24 : 8, height: 8)
                         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: page)
                 }
@@ -180,20 +180,20 @@ struct OnboardingView: View {
             HStack(spacing: 12) {
                 if page != .welcome {
                     Button("Back", action: goBack)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color("PrimaryAccent"))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.brand)
                         .frame(minWidth: 86, minHeight: 54)
                         .padding(.horizontal, 4)
                         .background(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color("PrimaryAccent").opacity(0.10))
+                                .fill(Color.brand.opacity(0.10))
                         )
                         .buttonStyle(OnboardingPressStyle(reduceMotion: reduceMotion))
                 }
 
                 Button(action: primaryAction) {
                     Text(primaryButtonTitle)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
@@ -201,8 +201,8 @@ struct OnboardingView: View {
                         .padding(.horizontal, 12)
                         .background(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color("PrimaryAccent"))
-                                .shadow(color: Color("PrimaryAccent").opacity(0.22), radius: 12, y: 6)
+                                .fill(Color.brand)
+                                .shadow(color: Color.brand.opacity(0.22), radius: 12, y: 6)
                         )
                 }
                 .buttonStyle(OnboardingPressStyle(reduceMotion: reduceMotion))
@@ -213,7 +213,7 @@ struct OnboardingView: View {
                     Button("Not Now") {
                         advance(to: .alerts)
                     }
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 88, minHeight: 44)
                     .contentShape(Rectangle())

@@ -46,7 +46,7 @@ struct AppLaunchLoadingView: View {
             ZStack {
                 // Background pulse effect
                 Circle()
-                    .fill(Color("PrimaryAccent").opacity(0.15))
+                    .fill(Color.brand.opacity(0.15))
                     .frame(width: 100, height: 100)
                     .scaleEffect(isAnimating ? 1.2 : 1.0)
                     .opacity(isAnimating ? 0.0 : 1.0)
@@ -57,8 +57,8 @@ struct AppLaunchLoadingView: View {
                 
                 // Phase icon
                 Image(systemName: phase.icon)
-                    .font(.system(size: 48, weight: .semibold))
-                    .foregroundStyle(Color("PrimaryAccent"))
+                    .scaledFont(size: 48, weight: .semibold, relativeTo: .largeTitle)
+                    .foregroundStyle(Color.brand)
                     .scaleEffect(showContent ? 1.0 : 0.8)
                     .opacity(showContent ? 1.0 : 0.0)
                     .animation(.spring(response: 0.6, dampingFraction: 0.6), value: showContent)
@@ -72,18 +72,18 @@ struct AppLaunchLoadingView: View {
                     .padding(.horizontal, 40)
                 
                 Text(phase.title)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(.primary)
                 
                 Text("\(Int(phase.progress * 100))%")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
             }
             
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Background"))
+        .background(Color.canvas)
         .onAppear {
             isAnimating = true
             withAnimation(.easeIn(duration: 0.3)) {

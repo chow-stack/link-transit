@@ -3,11 +3,9 @@ import Foundation
 /// API Configuration for GTFS-realtime feeds
 /// Note: Not @MainActor so it can be accessed from actors
 struct APIConfig {
-    /// GTFS-Realtime Protocol Buffer Feed URLs
-    /// Direct feeds from Bloomington Transit
-    static let vehiclePositionsFeedURL = "https://s3.amazonaws.com/etatransit.gtfs/bloomingtontransit.etaspot.net/position_updates.pb"
-    static let tripUpdatesFeedURL = "https://s3.amazonaws.com/etatransit.gtfs/bloomingtontransit.etaspot.net/trip_updates.pb"
-    static let alertsFeedURL = "https://s3.amazonaws.com/etatransit.gtfs/bloomingtontransit.etaspot.net/alerts.pb"
+    /// Every agency whose feeds the app reads. Feed URLs and ID rules live on
+    /// each `TransitAgency` (see `TransitAgency.swift`).
+    static let agencies = TransitAgency.all
     
     /// Network timeouts (reduced for faster failure on weak connections)
     /// Faster timeouts prevent app from hanging on slow/no internet connections

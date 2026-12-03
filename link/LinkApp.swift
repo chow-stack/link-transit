@@ -45,6 +45,7 @@ struct LinkApp: App {
                 .environment(onboardingStore)
                 .modelContainer(modelContainer)
                 .preferredColorScheme(themePreference.colorScheme)
+                .tint(.brand)
                 .onAppear {
                     // Start alerts service fetching on app launch
                     alertsService.startFetching()
