@@ -1,0 +1,13 @@
+{
+  "name": "Link Transit",
+  "short_name": "Link",
+  "description": "Live Bloomington bus tracker for iPhone",
+  "start_url": "./",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "assets/icon.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

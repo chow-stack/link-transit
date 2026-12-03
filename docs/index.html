@@ -4,15 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Link Transit: live Bloomington bus tracker for iPhone</title>
-<meta name="description" content="Link Transit is a free iPhone app with live bus locations and arrival times for Bloomington Transit and IU Campus Bus.">
+<meta name="description" content="Link Transit is a free iPhone app with live bus locations and arrival times for Bloomington Transit and IU Campus Bus in Bloomington, Indiana.">
+<meta name="author" content="Caio Bonato">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <link rel="canonical" href="https://chow-stack.github.io/link-transit/">
 <meta name="apple-itunes-app" content="app-id=6755202112">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Link Transit">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://chow-stack.github.io/link-transit/">
 <meta property="og:title" content="Link Transit: live Bloomington bus tracker">
 <meta property="og:description" content="Live bus locations and arrival times for Bloomington Transit and IU Campus Bus. Free on iPhone.">
-<meta property="og:image" content="assets/hero-1400.jpg">
+<meta property="og:image" content="https://chow-stack.github.io/link-transit/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Link Transit app showing a live map of Bloomington buses">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Link Transit: live Bloomington bus tracker">
+<meta name="twitter:description" content="Live bus locations and arrival times for Bloomington Transit and IU Campus Bus. Free on iPhone.">
+<meta name="twitter:image" content="https://chow-stack.github.io/link-transit/assets/og.jpg">
 <meta name="theme-color" content="#ffffff">
-<link rel="icon" href="assets/favicon.png">
-<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="sitemap" type="application/xml" href="sitemap.xml">
+<link rel="describedby" type="text/markdown" href="llms.txt">
+<link rel="me" href="https://www.linkedin.com/in/caio-bonato/">
+<link rel="me" href="https://github.com/chow-stack">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -20,14 +39,56 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Link Transit",
-  "operatingSystem": "iOS",
-  "applicationCategory": "TravelApplication",
-  "description": "Live bus locations and arrival times for Bloomington Transit and IU Campus Bus in Bloomington, Indiana.",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "downloadUrl": "https://apps.apple.com/us/app/link-transit/id6755202112",
-  "author": { "@type": "Person", "name": "Caio Bonato" }
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://chow-stack.github.io/link-transit/#website",
+      "url": "https://chow-stack.github.io/link-transit/",
+      "name": "Link Transit",
+      "inLanguage": "en-US",
+      "publisher": { "@id": "https://chow-stack.github.io/link-transit/#caio" }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://chow-stack.github.io/link-transit/#webpage",
+      "url": "https://chow-stack.github.io/link-transit/",
+      "name": "Link Transit: live Bloomington bus tracker for iPhone",
+      "isPartOf": { "@id": "https://chow-stack.github.io/link-transit/#website" },
+      "about": { "@id": "https://chow-stack.github.io/link-transit/#app" },
+      "primaryImageOfPage": "https://chow-stack.github.io/link-transit/assets/og.jpg",
+      "dateModified": "2026-12-02"
+    },
+    {
+      "@type": "MobileApplication",
+      "@id": "https://chow-stack.github.io/link-transit/#app",
+      "name": "Link Transit",
+      "alternateName": "Link",
+      "description": "A free iPhone app with live bus locations, arrival times and route service hours for Bloomington Transit and IU Campus Bus in Bloomington, Indiana.",
+      "url": "https://chow-stack.github.io/link-transit/",
+      "operatingSystem": "iOS",
+      "applicationCategory": "TravelApplication",
+      "downloadUrl": "https://apps.apple.com/us/app/link-transit/id6755202112",
+      "installUrl": "https://apps.apple.com/us/app/link-transit/id6755202112",
+      "image": "https://chow-stack.github.io/link-transit/assets/icon-512.png",
+      "screenshot": "https://chow-stack.github.io/link-transit/assets/map.jpg",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "aggregateRating": { "@type": "AggregateRating", "ratingValue": "5.0", "ratingCount": "11", "bestRating": "5", "worstRating": "1" },
+      "featureList": ["Live map of every Bloomington Transit and IU Campus Bus bus", "Real-time arrival times at each stop", "Arrival alerts", "Favorite stops and routes", "Service hours for all 20 routes"],
+      "spatialCoverage": { "@type": "Place", "name": "Bloomington, Indiana, United States" },
+      "author": { "@id": "https://chow-stack.github.io/link-transit/#caio" },
+      "publisher": { "@id": "https://chow-stack.github.io/link-transit/#caio" },
+      "sameAs": ["https://apps.apple.com/us/app/link-transit/id6755202112", "https://github.com/chow-stack/link-transit"]
+    },
+    {
+      "@type": "Person",
+      "@id": "https://chow-stack.github.io/link-transit/#caio",
+      "name": "Caio Bonato",
+      "url": "https://chow-stack.github.io/link-transit/#about",
+      "image": "https://chow-stack.github.io/link-transit/assets/caio-400.jpg",
+      "sameAs": ["https://www.linkedin.com/in/caio-bonato/", "https://github.com/chow-stack"]
+    }
+  ]
 }
 </script>
 <style>
@@ -203,7 +264,11 @@ h2 { font-size: var(--t-h2); line-height: 1.04; letter-spacing: -0.034em; }
 .about .body a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--cloud-deep); text-underline-offset: 4px; text-decoration-thickness: 2px; transition: text-decoration-color .2s; }
 .about .body a:hover { text-decoration-color: var(--ink); }
 .who { display: flex; align-items: center; gap: 16px; margin-top: 32px; }
-.avatar { width: 52px; height: 52px; border-radius: 50%; background: var(--cloud); display: grid; place-items: center; font-weight: 600; font-size: 18px; color: var(--ink); }
+.avatar { flex: none; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; background: var(--cloud); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.who .social { margin-left: 8px; width: 44px; height: 44px; background: var(--mist); }
+.who .social:hover { background: var(--cloud); }
+.who .social svg { width: 18px; height: 18px; }
 .who b { display: block; font-weight: 600; font-size: 16px; }
 .who small { font-size: 14px; color: var(--gray); }
 
@@ -346,9 +411,13 @@ footer .fine a { text-decoration: underline; text-underline-offset: 3px; }
     <div class="wrap about">
       <h2 id="about-title" class="reveal">I wanted one simple app for every bus in Bloomington. <span>So I made it.</span></h2>
       <div class="body reveal" style="--d:1">
-        <p>Hi, I’m Caio. Link is a one-person project. It reads the public live data from Bloomington Transit and IU Campus Bus and puts every bus on one map.</p>
+        <p>Hi, I’m Caio. Link is a one-person project. It reads the public live data from Bloomington Transit and IU Campus Bus in Bloomington, Indiana, and puts every bus on one map.</p>
         <p>It’s free, with no ads and no account. The code is open on <a href="https://github.com/chow-stack/link-transit">GitHub</a>, so you can see exactly how it works.</p>
-        <div class="who"><div class="avatar" aria-hidden="true">CB</div><div><b>Caio Bonato</b><small>Made Link Transit</small></div></div>
+        <div class="who">
+          <picture class="avatar"><source type="image/webp" srcset="assets/caio-104.webp 2x, assets/caio-156.webp 3x"><img src="assets/caio-104.jpg" srcset="assets/caio-104.jpg 2x, assets/caio-156.jpg 3x" width="52" height="52" alt="Caio Bonato" loading="lazy"></picture>
+          <div><b>Caio Bonato</b><small>Made Link Transit</small></div>
+          <a class="ghost social" href="https://www.linkedin.com/in/caio-bonato/" rel="me" aria-label="Caio Bonato on LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z"/></svg></a>
+        </div>
       </div>
     </div>
   </section>
@@ -398,6 +467,7 @@ footer .fine a { text-decoration: underline; text-underline-offset: 3px; }
     <nav aria-label="Footer">
       <a href="https://apps.apple.com/us/app/link-transit/id6755202112">App Store</a>
       <a href="https://github.com/chow-stack/link-transit">GitHub</a>
+      <a href="https://www.linkedin.com/in/caio-bonato/" rel="me">LinkedIn</a>
       <a href="privacy.html">Privacy</a>
     </nav>
     <p class="fine">Link is an independent project. It is not affiliated with or endorsed by Bloomington Transit or Indiana University. Photograph of the Sample Gates by <a href="https://commons.wikimedia.org/wiki/File:Bloomington,_Indiana_November_8,_2022.jpg">Tails Wx</a> (CC BY-SA 4.0, cropped and toned), via Wikimedia Commons.</p>

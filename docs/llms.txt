@@ -1,0 +1,56 @@
+# Link Transit
+
+> Link Transit is a free iPhone app that shows live bus locations and arrival times for Bloomington Transit and IU Campus Bus in Bloomington, Indiana. It was made by Caio Bonato, a one-person independent developer, and it is not affiliated with Bloomington Transit or Indiana University.
+
+Base URL: https://chow-stack.github.io/link-transit/
+
+Key facts:
+
+- Platform: iPhone (iOS), on the App Store.
+- Price: free. No ads, no account, no analytics or tracking.
+- Coverage: every route of Bloomington Transit and IU Campus Bus, 20 routes in total.
+- Features: live map of buses, real-time arrival times at each stop, arrival alerts, favorite stops and routes, place and stop search, and service hours for every route.
+- Data: public live feeds from Bloomington Transit and IU Campus Bus. Maps use Apple MapKit.
+- App Store rating: 5.0 out of 5 from 11 ratings.
+- Source code: open on GitHub.
+
+## Service hours
+
+Hours come from the current published schedules and can change between semesters. The app shows live times for every stop.
+
+### Bloomington Transit
+
+- Route 1, North Fee Lane / BHS North: Weekdays 6:30am to 9:35pm; Saturday 7:30am to 6:35pm; Sunday no service
+- Route 2S, South Rogers: Weekdays 6:21am to 9:04pm; Saturday 7:51am to 6:51pm; Sunday 8:51am to 4:04pm
+- Route 2W, West 11th St via Showers: Weekdays 6:20am to 9:28pm; Saturday 8:10am to 6:36pm; Sunday 9:10am to 4:28pm
+- Route 3, East College Mall / IU Health: Weekdays 6:28am to 9:33pm; Saturday 7:28am to 6:59pm; Sunday 8:33am to 4:59pm
+- Route 4S, South High St / Sherwood Oaks: Weekdays 6:35am to 9:35pm; Saturday 8:10am to 6:35pm; Sunday no service
+- Route 4W, West Bloomfield Road: Weekdays 6:35am to 9:50pm; Saturday 8:10am to 6:50pm; Sunday no service
+- Route 5, Sare Road: Weekdays 7:10am to 9pm; Saturday 8:10am to 7pm; Sunday no service
+- Route 6, Campus Shuttle: Weekdays 7:10am to 10:57pm; Saturday 7:30am to 7:20pm; Sunday 9:30am to 7:10pm
+- Route 7, South Walnut / Clear Creek: Weekdays 6:25am to 9:37pm; Saturday 7:25am to 6:37pm; Sunday 8:25am to 4:37pm
+- Route 9, IU Campus / College Mall / Clarizz: Weekdays 7:15am to 10:35pm; Saturday 9:30am to 9:25pm; Sunday 10:30am to 7:30pm
+- Route 9L, 9 Limited: Weekdays 7:40am to 7:30pm; Saturday no service; Sunday no service
+- Route 11, W 17th / IU Campus Express: Weekdays 7am to 10:10pm; Saturday 10am to 5:50pm; Sunday 10am to 5:50pm
+- Route 12, N Walnut / IU Express: Weekdays 7am to 7pm; Saturday no service; Sunday no service
+- Route 14, Muller Park / IU Campus: Weekdays 7:15am to 7:59pm; Saturday no service; Sunday no service
+- Route 16, West Side: Weekdays 6am to 10:10pm; Saturday 8:10am to 6:45pm; Sunday 8:10am to 5:10pm
+
+### IU Campus Bus
+
+- Route B, B Route: Weekdays 7:25am to 10pm; Saturday 12:30pm to 6:45pm; Sunday 12:30pm to 6:45pm
+- Route E, E Route: Weekdays 7:30am to 10pm; Saturday no service; Sunday no service
+- Route EM, E Route to Mall: Weekdays 7:30am to 7:50pm; Saturday 7:30am to 7:50pm; Sunday 7:30am to 7:50pm
+- Route F, F Route: Weekdays 7:25am to 10pm; Saturday 7:45am to 7:40pm; Sunday 7:45am to 7:40pm
+- Route W, W Route: Weekdays 7:25am to 10pm; Saturday no service; Sunday no service
+
+## Links
+
+- [Website](https://chow-stack.github.io/link-transit/): the Link Transit home page, with the service-hours board for every route
+- [App Store](https://apps.apple.com/us/app/link-transit/id6755202112): download Link Transit for iPhone
+- [Privacy policy](https://chow-stack.github.io/link-transit/privacy.html): how the app handles location, notifications and data on your device
+- [Source code](https://github.com/chow-stack/link-transit): the app's public GitHub repository
+
+## Optional
+
+- [Caio Bonato on LinkedIn](https://www.linkedin.com/in/caio-bonato/): the developer of Link Transit
