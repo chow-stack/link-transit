@@ -10,6 +10,12 @@ import MapKit
 class DataSyncService {
     // Static data (loaded once)
     var routes: [Route] = []
+
+    /// The routes a rider picks from: every route except IU's detour copies
+    /// (WD, FD), which run the same trips as W and F. The Routes tab, the
+    /// route filter and Service Hours list these. A detour bus follows its
+    /// regular route's switch (`StopTimesService.addingDetourTwins`).
+    var listedRoutes: [Route] { stopTimesService.droppingDetourTwins(routes) }
     var shapes: [Shape] = []
     var trips: [Trip] = []
     var stops: [Stop] = []
@@ -436,6 +442,13 @@ class DataSyncService {
         var routeIds = Set(vehicles.map(\.routeId))
         for agencyId in staleAgencyIds {
             routeIds.formUnion(agencyVehicleFeeds[agencyId]?.vehicles.map(\.routeId) ?? [])
+        }
+        // A bus on a detour copy (FD) means its regular route (F) is
+        // running, since riders only see the regular route.
+        for routeId in routeIds {
+            if let regular = stopTimesService.regularRouteId(forDetour: routeId) {
+                routeIds.insert(regular)
+            }
         }
         return routeIds
     }

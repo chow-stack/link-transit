@@ -20,7 +20,7 @@ struct RoutesView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if dataSyncService.routes.isEmpty {
+                if dataSyncService.listedRoutes.isEmpty {
                     ContentUnavailableView(
                         "No Routes Yet",
                         systemImage: "bus",
@@ -42,12 +42,12 @@ struct RoutesView: View {
                             favoriteStore.showFavoritesOnly = false
                         }
                     }
-                    .disabled(dataSyncService.routes.isEmpty)
+                    .disabled(dataSyncService.listedRoutes.isEmpty)
                 }
             }
             .sensoryFeedback(.selection, trigger: filterStore.enabledRouteIds)
             .onAppear(perform: freezeOrder)
-            .onChange(of: dataSyncService.routes.count) { _, _ in freezeOrder() }
+            .onChange(of: dataSyncService.listedRoutes.count) { _, _ in freezeOrder() }
             .sheet(isPresented: $showingServiceHours) {
                 ServiceHoursSheet()
             }
@@ -111,7 +111,7 @@ struct RoutesView: View {
     /// One switch per bus system. On while any of its routes shows; turning
     /// it on shows all of them, turning it off hides all of them.
     private func agencyToggle(_ agency: TransitAgency) -> some View {
-        let routes = dataSyncService.routes.filter { $0.agency_id == agency.id }
+        let routes = dataSyncService.listedRoutes.filter { $0.agency_id == agency.id }
         let shown = routes.filter { filterStore.isRouteEnabled($0.route_id) }.count
         let isOn = Binding(
             get: { shown > 0 },
@@ -156,7 +156,7 @@ struct RoutesView: View {
 
     /// Routes in the order frozen by ``freezeOrder()``.
     private func routes(of agency: TransitAgency, running: Set<String>) -> [Route] {
-        dataSyncService.routes
+        dataSyncService.listedRoutes
             .filter { $0.agency_id == agency.id }
             .sorted { (order[$0.route_id] ?? .max) < (order[$1.route_id] ?? .max) }
     }
@@ -165,7 +165,7 @@ struct RoutesView: View {
     /// number ("2" before "10").
     private func freezeOrder() {
         let running = dataSyncService.mapRouteIds
-        let sorted = dataSyncService.routes.sorted { lhs, rhs in
+        let sorted = dataSyncService.listedRoutes.sorted { lhs, rhs in
             let lhsFavorite = favoriteStore.isRouteFavorited(lhs.route_id)
             let rhsFavorite = favoriteStore.isRouteFavorited(rhs.route_id)
             if lhsFavorite != rhsFavorite { return lhsFavorite }

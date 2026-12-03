@@ -57,7 +57,7 @@ struct FavoriteRouteChips: View {
     private var favoriteRoutes: [Route] {
         let ids = favoriteStore.favoriteRouteIds
         guard !ids.isEmpty else { return [] }
-        return dataSyncService.routes
+        return dataSyncService.listedRoutes
             .filter { ids.contains($0.route_id) }
             .sorted { $0.route_short_name.localizedStandardCompare($1.route_short_name) == .orderedAscending }
     }

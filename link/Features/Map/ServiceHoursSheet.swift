@@ -105,7 +105,7 @@ struct ServiceHoursSheet: View {
         return APIConfig.agencies
             .sorted { lhs, _ in lhs.id == TransitAgency.iuCampusBus.id }
             .compactMap { agency in
-                let routes = dataSyncService.routes
+                let routes = dataSyncService.listedRoutes
                     .filter { $0.agency_id == agency.id }
                     .compactMap { route in hoursById[route.route_id].map { RouteHours(route: route, hours: $0) } }
                     .sorted { $0.route.route_short_name.localizedStandardCompare($1.route.route_short_name) == .orderedAscending }

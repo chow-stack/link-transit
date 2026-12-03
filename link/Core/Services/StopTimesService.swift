@@ -159,6 +159,21 @@ final class StopTimesService {
 
     /// Drops a detour route when its regular twin is in the list too: they
     /// are the same buses, so the rider sees one chip.
+    /// The regular route a detour route copies (F for FD), or nil.
+    func regularRouteId(forDetour routeId: String) -> String? {
+        regularRouteIdByDetour[routeId]
+    }
+
+    /// The ids plus each detour route whose regular route is in them, so a
+    /// detour bus shows and hides with its regular route (FD with F).
+    func addingDetourTwins(_ routeIds: Set<String>) -> Set<String> {
+        var result = routeIds.filter { regularRouteIdByDetour[$0] == nil }
+        for (detour, regular) in regularRouteIdByDetour where result.contains(regular) {
+            result.insert(detour)
+        }
+        return result
+    }
+
     func droppingDetourTwins(_ routes: [Route]) -> [Route] {
         let ids = Set(routes.map(\.route_id))
         return routes.filter { route in

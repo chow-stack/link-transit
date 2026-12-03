@@ -85,30 +85,12 @@ class MapViewModel {
                 )
             }
 
-        let allVehicles = dataSyncService.enrichedVehicles()
-        if favoriteStore.showFavoritesOnly {
-            let favoritedRouteIds = Set(favoriteStore.routeFavorites.map { $0.itemId })
-            enrichedVehicles = allVehicles.filter { vehicle in
-                let routeId = vehicle.vehicle.routeId
-                return enabledRouteIds.contains(routeId) && favoritedRouteIds.contains(routeId)
-            }
-        } else {
-            enrichedVehicles = allVehicles.filter { vehicle in
-                enabledRouteIds.contains(vehicle.vehicle.routeId)
-            }
+        // `enabledRouteIds` already applies "Favorites" and the detour twins.
+        enrichedVehicles = dataSyncService.enrichedVehicles().filter { vehicle in
+            enabledRouteIds.contains(vehicle.vehicle.routeId)
         }
-
-        let allPolylines = dataSyncService.getActiveRoutePolylines()
-        let favoritedRouteIds: Set<String>? = favoriteStore.showFavoritesOnly 
-            ? Set(favoriteStore.routeFavorites.map { $0.itemId })
-            : nil
-
-        routePolylines = allPolylines.filter { polyline in
-            guard enabledRouteIds.contains(polyline.routeId) else { return false }
-            if let favoritedIds = favoritedRouteIds {
-                return favoritedIds.contains(polyline.routeId)
-            }
-            return true
+        routePolylines = dataSyncService.getActiveRoutePolylines().filter { polyline in
+            enabledRouteIds.contains(polyline.routeId)
         }
     }
     
@@ -162,7 +144,7 @@ class MapViewModel {
     /// Routes in the saved filter's scope: every route, or only favorites
     /// when "Favorites" is on. The filter sheet lists the same routes.
     private var routeFilterScope: [Route] {
-        let routes = dataSyncService.routes
+        let routes = dataSyncService.listedRoutes
         guard favoriteStore.showFavoritesOnly else { return routes }
         return routes.filter { favoriteStore.isRouteFavorited($0.route_id) }
     }
@@ -184,7 +166,7 @@ class MapViewModel {
     /// `nil` in every other case.
     var soleShownAgency: TransitAgency? {
         guard !favoriteStore.showFavoritesOnly else { return nil }
-        let routes = dataSyncService.routes
+        let routes = dataSyncService.listedRoutes
         let shownAgencies = APIConfig.agencies.filter { agency in
             routes.contains { $0.agency_id == agency.id && filterStore.isRouteEnabled($0.route_id) }
         }
@@ -244,18 +226,20 @@ class MapViewModel {
     
     // MARK: - Filtering Logic
     
-    /// Get enabled route IDs considering favorites filter
+    /// Get enabled route IDs considering favorites filter. Detour copies
+    /// (FD, WD) follow their regular route, since riders never pick them.
     private func getEnabledRouteIds() -> Set<String> {
+        let ids: Set<String>
         // A chip shows only its route, even one the saved filter hides.
         if let focused = effectiveFocusedRouteId {
-            return [focused]
-        }
-        if favoriteStore.showFavoritesOnly {
+            ids = [focused]
+        } else if favoriteStore.showFavoritesOnly {
             let favoritedRouteIds = Set(favoriteStore.routeFavorites.map { $0.itemId })
-            return favoritedRouteIds.intersection(filterStore.enabledRouteIds)
+            ids = favoritedRouteIds.intersection(filterStore.enabledRouteIds)
         } else {
-            return filterStore.enabledRouteIds
+            ids = filterStore.enabledRouteIds
         }
+        return dataSyncService.stopTimesService.addingDetourTwins(ids)
     }
     
     /// Get route IDs that have active buses

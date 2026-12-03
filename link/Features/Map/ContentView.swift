@@ -306,45 +306,34 @@ struct ContentView: View {
                !viewModel.allFilteredRoutesSelected
     }
     
-    /// Message shown when all routes are filtered out
+    /// Shown when the rider's chosen routes have no buses running but other
+    /// routes do. Apple's empty-state view on a floating panel. The likely
+    /// fix (show every route) is one tap; choosing routes is the second
+    /// option.
     private var allRoutesFilteredMessage: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .scaledFont(size: 48, relativeTo: .largeTitle)
-                .foregroundStyle(.secondary)
-            
-            VStack(spacing: 6) {
-                Text("All Routes Hidden")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                
-                Text("Turn on routes in the Routes tab to see buses.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        let allHidden = (viewModel?.shownRouteCount ?? 0) == 0
+        return ContentUnavailableView {
+            Label(allHidden ? "All Routes Hidden" : "No Buses Shown", systemImage: "bus")
+        } description: {
+            Text(allHidden
+                 ? "Turn routes back on to see buses on the map."
+                 : "The routes you chose have no buses running now. Other routes do.")
+        } actions: {
+            Button("Show All Routes") {
+                viewModel?.clearRouteFilter()
             }
-            
-            Button {
+            .buttonStyle(.borderedProminent)
+            .tint(Color.brand)
+
+            Button("Choose Routes") {
                 selectedTab = .routes
-            } label: {
-                Text("Choose Routes")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(
-                        Capsule()
-                            .fill(Color.brand)
-                    )
             }
-            .padding(.top, 4)
+            .tint(Color.brand)
         }
-        .padding(24)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.1), radius: 12, x: 0, y: 6)
-        )
-        .padding(.horizontal, 40)
+        .frame(maxWidth: 360)
+        .fixedSize(horizontal: false, vertical: true)
+        .floatingPanel(cornerRadius: 24)
+        .padding(.horizontal, Space.xxl)
     }
     
     // MARK: - Data Loading
@@ -376,7 +365,7 @@ struct ContentView: View {
                 await favoriteStore.initialize(modelContext: context)
             }
             group.addTask { @MainActor in
-                await filterStore.initialize(modelContext: context, routes: dataSyncService.routes)
+                await filterStore.initialize(modelContext: context, routes: dataSyncService.listedRoutes)
             }
         }
 
