@@ -39,7 +39,6 @@ struct BusAnnotationView: View {
                 Circle()
                     .fill(.white)
                     .frame(width: 32, height: 32)
-                    .shadow(color: .black.opacity(0.3), radius: 3, x: 0, y: 2)
                 
                 // Colored thick outline
                 Circle()
@@ -52,6 +51,10 @@ struct BusAnnotationView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(routeColor)
             }
+            // One shadow on the flattened circle. The arrow has a white
+            // outline instead, so it needs no shadow pass of its own.
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
             
             // Directional arrow indicator (only shown when heading is available)
             // Arrow rotates independently while bus stays upright
@@ -65,7 +68,6 @@ struct BusAnnotationView: View {
                 }
                 .offset(y: -20) // Position arrow above the circle, pointing outward
                 .rotationEffect(.degrees(headingValue)) // Rotate only the arrow
-                .shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1)
             }
         }
         .opacity(isDelayed ? 0.45 : 1)

@@ -152,7 +152,7 @@ Link uses only the system font (SF Pro) and the iOS text styles, so every size f
 
 - **Spacing scale:** 4-point steps (`Space.xxs` 2 … `Space.xxxl` 32). Use the scale instead of one-off numbers.
 - **Screen margins:** 20pt (`Space.xl`) for custom scroll content. System `List` and `Form` use their own margins.
-- **Map:** the map fills the screen. The top safe area holds one control row (alerts and the hidden-routes chip on the leading side; my location, with the compass under it while rotated, on the trailing side), then at most one status notice. The bottom safe area holds the "find" cluster where the thumb is: favorite route chips, then search. The system tab bar sits below the search bar. Content never draws under a control by accident.
+- **Map:** the map fills the screen. The top safe area holds one control row (the hidden-routes chip while routes are hidden, then "All" and the favorite route chips, scrolling sideways, on the leading side; my location, with the compass under it while rotated, on the trailing side), then at most one status notice. The bottom safe area holds only a short search pill, centered where the thumb is. The system tab bar sits below the search bar. Content never draws under a control by accident.
 - **Sheets:** use detents (`.medium`, `.large`) and a `NavigationStack` with an inline title and a Done button on the trailing side.
 - **Tab screens:** each tab owns a `NavigationStack` with a large title. The canvas background goes on the content inside the stack, not on the stack itself, or the page renders white.
 
@@ -193,12 +193,12 @@ Link is flat on the canvas and uses glass only over the map.
 - `floatingPanel()`, primary text, the icon in red (no data) or orange (paused). It replaces the old red and yellow gradient capsules. `MapStatusNotice`.
 
 ### Favorite route chips (map)
-- Above the search bar, only when the rider has favorite routes. "All", then one chip per favorite route; a tap shows only that route.
+- In the top control row, after the hidden-routes chip, only when the rider has favorite routes. The row scrolls sideways and clips before the location button. "All", then one chip per favorite route; a tap shows only that route.
 - **Unselected:** glass capsule, route number in the primary color with a dot in the route color, so dark route colors (navy, maroon) stay readable on a dark map. **Selected:** filled with the route color, text white or black by contrast (`Color.readableText(onHex:)`), like the route badge. A route with no buses now is dimmed. 36pt visual height, 44pt tap target.
 
 ### Service alerts
 *Character: news only when there is news.*
-- **Alerts control (map):** the top alert's icon in its status color, plus the count. With no alerts: a quiet `checkmark.circle` in `.secondary` and no number.
+- **Where:** the first row of the Routes tab ("Service Alerts", the top alert's icon in its status color, and the count; "None" with a quiet `checkmark.circle`). There is no alerts control on the map: riders rarely opened it. The banner still announces new alerts on the map, and a tap opens the sheet.
 - **Banner (map):** only when there are active alerts, at most once per launch, and again only for a new alert or on a new day. It leads with the most severe alert (headline, up to two lines) and names its bus system and how many more there are. It uses `floatingPanel()`, hides after 8 seconds (never while VoiceOver runs), and has a 44pt ✕. Swipe up also dismisses it.
 - **Severity:** many feeds leave it unset, so it comes from the GTFS effect. No service is Severe; detours, delays, reduced service and moved stops are Warning; the rest is Info (neutral, no hue). The row word is the effect in plain words ("Detour", "No Service"), not "Alert". Code: `Alert.level`, `Alert.kindText`.
 - **Sheet:** a system `List`, one section per bus system (IU Campus Bus first), most severe first. Row: icon, kind word (Footnote, status color), headline (Body), and when it applies (Footnote). A row opens the full alert: kind, headline (Title 3), bus system, when, the agency's text, and its link. The sheet background is solid `Color.canvas`, not glass.
@@ -254,6 +254,7 @@ The map opens on IU's campus core, not the whole county. It moves to the rider o
 
 ### Routes tab
 *Character: a Settings-style page. Platform controls only.*
+- **Service:** the first section. Service Alerts (with the count) and Service Hours, each opening its sheet.
 - **Show on Map:** one switch per bus system, with a Settings-style icon (`graduationcap.fill` on IU Crimson for IU Campus Bus, `bus.fill` on BT Green for Bloomington Transit), and a Favorites Only switch (`heart.fill` on pink). A system switch is on while any of its routes shows; a footnote says "4 of 9 routes" when only some show.
 - **Route sections:** one per bus system, IU Campus Bus first (most riders are students). Row: a check circle (shown on the map), the route badge in a fixed 50pt scaled column, the route name (Body), "Not running now" (Footnote) only when that is true, and a heart button (44pt). Check and heart are separate buttons. No bus counts.
 - **Order:** favorites, then running routes, then the rest. The order is fixed when the page opens, so a tap never moves a row.
@@ -276,8 +277,9 @@ The map opens on IU's campus core, not the whole county. It moves to the rider o
 - At accessibility text sizes, the system moves each value under its label. Never fight this with `fixedSize` or a line limit.
 
 ### Search bar
-- **Shape:** capsule, `floatingControl`. Inset 32pt from each screen edge, so it reads as a control, not as a toolbar.
-- **Text:** placeholder in `.secondary`, capped at `accessibility2`.
+- **Shape:** a short capsule pill, `floatingControl`, centered above the tab bar. It hugs its content ("Search"), so it hides little of the map. A pinned place shows its name (cut with "…" at 260pt scaled) and a ✕.
+- **Text:** "Search" in the primary color, Body medium, capped at `accessibility2`. The search sheet's field keeps the full placeholder, "Search stops and places".
+- **Search sheet:** one capsule field at the top with a clear button inside it, and no other close button. A swipe down closes the sheet.
 - **Stop results:** pin icon in a scaled 28pt column, the stop name (Body), then one wrapping line of the bus systems ("BT · IU", Caption medium) and every route badge, IU first, then by route number. Never cut the list short: at a busy stop like Neal Marshall the badges wrap onto a second line.
 
 ### Service hours sheet

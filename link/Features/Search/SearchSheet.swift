@@ -11,7 +11,6 @@ struct SearchSheet: View {
     /// The rider picked a place; its coordinate is already resolved.
     let onPickPlace: (SearchedPlace) -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(DataSyncService.self) private var dataSyncService
     @Environment(NetworkMonitor.self) private var networkMonitor
 
@@ -19,58 +18,72 @@ struct SearchSheet: View {
     @State private var placeSearch: PlaceSearch?
     @State private var resolvingPlaceTitle: String?
     @State private var placeResolveFailed = false
-    /// Opens the keyboard on appear (`searchFocused` needs iOS 18).
-    @State private var searchActive = false
+    /// Opens the keyboard on appear.
+    @FocusState private var fieldFocused: Bool
     @ScaledMetric(relativeTo: .body) private var placeIconColumn: CGFloat = 28
 
     var body: some View {
-        NavigationStack {
-            List {
-                if trimmedQuery.isEmpty {
-                    hint
-                } else {
-                    stopSection
-                    placeSection
-                    noResultsSection
-                }
+        List {
+            if trimmedQuery.isEmpty {
+                hint
+            } else {
+                stopSection
+                placeSection
+                noResultsSection
             }
-            .listStyle(.insetGrouped)
-            .scrollDismissesKeyboard(.immediately)
-            .navigationTitle("Search")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $query,
-                isPresented: $searchActive,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: MapSearchBar.placeholder
-            )
-            .autocorrectionDisabled()
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
-                        .labelStyle(.iconOnly)
-                }
+        }
+        .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.immediately)
+        // Our own field, not `.searchable`: `.searchable` adds a second close
+        // button next to the field. The sheet closes with a swipe down.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            searchField
+        }
+        .background(Color(.systemGroupedBackground))
+        .onAppear {
+            if placeSearch == nil {
+                placeSearch = PlaceSearch(stops: dataSyncService.stops)
             }
-            .onAppear {
-                if placeSearch == nil {
-                    placeSearch = PlaceSearch(stops: dataSyncService.stops)
-                }
-            }
-            .task {
-                // Focusing while the sheet is still sliding in is ignored, so
-                // wait for the presentation to settle first.
-                try? await Task.sleep(for: .milliseconds(450))
-                searchActive = true
-            }
-            .onChange(of: query) { _, newValue in
-                placeResolveFailed = false
-                if networkMonitor.isConnected {
-                    placeSearch?.update(query: newValue)
-                }
+        }
+        .task {
+            // Focusing while the sheet is still sliding in is ignored, so
+            // wait for the presentation to settle first.
+            try? await Task.sleep(for: .milliseconds(450))
+            fieldFocused = true
+        }
+        .onChange(of: query) { _, newValue in
+            placeResolveFailed = false
+            if networkMonitor.isConnected {
+                placeSearch?.update(query: newValue)
             }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(MapSearchBar.placeholder, text: $query)
+                .focused($fieldFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if !query.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, Space.md)
+        .frame(minHeight: 44)
+        .background(Color(.tertiarySystemFill), in: Capsule())
+        .padding(.horizontal, Space.lg)
+        .padding(.top, Space.xl)
+        .padding(.bottom, Space.sm)
+        .background(Color(.systemGroupedBackground))
     }
 
     private var trimmedQuery: String {

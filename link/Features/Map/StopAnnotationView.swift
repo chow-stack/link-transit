@@ -23,9 +23,12 @@ struct StopAnnotationView: View {
                     colorScheme == .dark ? Color.black.opacity(0.9) : Color.white.opacity(0.95),
                     lineWidth: 2
                 )
+            // A thin dark ring lifts the dot off the map. A `.shadow` looks
+            // the same but costs an extra render pass for every marker.
+            Circle()
+                .stroke(Color.black.opacity(0.25), lineWidth: 0.75)
         }
         .frame(width: markerSize, height: markerSize)
-        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
         .frame(width: tapArea, height: tapArea)
         .contentShape(Circle())
         // `.simultaneousGesture` (not `.gesture`/`Button`) so a touch that starts on a stop

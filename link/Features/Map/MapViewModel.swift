@@ -71,7 +71,7 @@ class MapViewModel {
 
         // One dot per physical stop: copies of the same stop (same pole, or a
         // BT and an IU stop on the same corner) are merged in `UnifiedStop`.
-        stops = dataSyncService.unifiedStops
+        let newStops = dataSyncService.unifiedStops
             .filter { group in group.memberIds.contains { stopsForActiveRoutes.contains($0) } }
             .compactMap { group -> StopWithColor? in
                 let filteredServingRoutes = dataSyncService.routes(for: group)
@@ -85,12 +85,21 @@ class MapViewModel {
                 )
             }
 
+        // Stops rarely change between refreshes. Assigning an equal array
+        // would still make SwiftUI walk every stop marker again.
+        if newStops != stops { stops = newStops }
+
         // `enabledRouteIds` already applies "Favorites" and the detour twins.
         enrichedVehicles = dataSyncService.enrichedVehicles().filter { vehicle in
             enabledRouteIds.contains(vehicle.vehicle.routeId)
         }
-        routePolylines = dataSyncService.getActiveRoutePolylines().filter { polyline in
+        let newPolylines = dataSyncService.getActiveRoutePolylines().filter { polyline in
             enabledRouteIds.contains(polyline.routeId)
+        }
+        // Each shape id has fixed points, so equal ids and colors mean equal lines.
+        if newPolylines.map(\.id) != routePolylines.map(\.id)
+            || newPolylines.map(\.color) != routePolylines.map(\.color) {
+            routePolylines = newPolylines
         }
     }
     
@@ -257,7 +266,7 @@ class MapViewModel {
 }
 
 /// Stop with all selected serving-route colors for segmented map markers.
-struct StopWithColor: Identifiable {
+struct StopWithColor: Identifiable, Equatable {
     let stop: Stop
     let routeColors: [Color]
     let routeShortNames: [String]

@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// The Routes tab: which routes show on the map, and which are favorites.
+/// The Routes tab: service news and hours, which routes show on the map,
+/// and which are favorites. Service alerts live here, not on the map; the
+/// map banner still announces new ones.
 ///
 /// Built from platform controls only (HIG): a grouped list, switches for the
 /// bus systems and Favorites Only, a checklist for single routes, and one
@@ -12,7 +14,9 @@ struct RoutesView: View {
     @Environment(DataSyncService.self) private var dataSyncService
     @Environment(RouteFilterStore.self) private var filterStore
     @Environment(FavoriteStore.self) private var favoriteStore
+    @Environment(AlertsService.self) private var alertsService
     @State private var showingServiceHours = false
+    @State private var showingAlerts = false
     /// Route order, fixed when the page opens. A heart tap or a bus that
     /// starts running never moves a row under the rider's finger.
     @State private var order: [String: Int] = [:]
@@ -51,6 +55,9 @@ struct RoutesView: View {
             .sheet(isPresented: $showingServiceHours) {
                 ServiceHoursSheet()
             }
+            .sheet(isPresented: $showingAlerts) {
+                AlertsDetailSheet(alertsService: alertsService)
+            }
         }
     }
 
@@ -59,6 +66,8 @@ struct RoutesView: View {
     private var list: some View {
         let running = dataSyncService.mapRouteIds
         return List {
+            serviceSection
+
             Section {
                 ForEach(agencies) { agency in
                     agencyToggle(agency)
@@ -94,16 +103,43 @@ struct RoutesView: View {
                     }
                 }
             }
+        }
+        .listStyle(.insetGrouped)
+    }
 
-            Section {
-                Button {
-                    showingServiceHours = true
+    /// Detours and closures, then first and last buses. Alerts show the top
+    /// severity's icon and color and the count; with none, a quiet check.
+    private var serviceSection: some View {
+        let count = alertsService.activeAlertCount
+        let top = alertsService.alerts.filter(\.isActive).sortedBySeverity().first
+        return Section {
+            Button {
+                showingAlerts = true
+            } label: {
+                LabeledContent {
+                    Text(count == 0 ? "None" : "\(count)")
+                        .monospacedDigit()
                 } label: {
-                    Label("Service Hours", systemImage: "clock")
+                    Label {
+                        Text("Service Alerts").foregroundStyle(Color.primary)
+                    } icon: {
+                        Image(systemName: top?.level.icon ?? "checkmark.circle")
+                            .foregroundStyle(top?.level.color ?? Color.secondary)
+                    }
+                }
+            }
+            .accessibilityLabel(count == 0 ? "Service alerts, none" : "Service alerts, \(count) active")
+
+            Button {
+                showingServiceHours = true
+            } label: {
+                Label {
+                    Text("Service Hours").foregroundStyle(Color.primary)
+                } icon: {
+                    Image(systemName: "clock")
                 }
             }
         }
-        .listStyle(.insetGrouped)
     }
 
     // MARK: - Show on Map

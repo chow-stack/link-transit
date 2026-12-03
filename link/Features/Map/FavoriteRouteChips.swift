@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A row of route chips above the map: "All", then one chip per favorite
+/// The route chips in the map's top row: "All", then one chip per favorite
 /// route. One tap shows only that route; "All" goes back to the rider's
 /// normal filter. The chips set `MapViewModel.focusedRouteId` only, so the
 /// saved route filter never changes.
@@ -45,9 +45,10 @@ struct FavoriteRouteChips: View {
                         }
                     }
                 }
-                .padding(.horizontal, Space.lg)
             }
-            .scrollClipDisabled()
+            // Clip at the row's ends so chips never slide under the
+            // location button; the vertical room keeps shadows whole.
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .sensoryFeedback(.selection, trigger: viewModel.focusedRouteId)
         }

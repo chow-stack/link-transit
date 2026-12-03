@@ -35,6 +35,9 @@ struct ContentView: View {
     /// True when the map shows a small area (a few blocks), so stop names
     /// fit under the dots. Updated when the camera stops moving.
     @State private var showsStopNames = false
+    /// The map area on screen, set when the camera stops moving. Stops
+    /// outside it (plus a margin) are not drawn.
+    @State private var visibleRegion: MKCoordinateRegion?
     @State private var isLoading = true
     @State private var hasInitialized = false
     @State private var staticDataLoadFailed = false
@@ -156,6 +159,21 @@ struct ContentView: View {
     }
     
     // MARK: - Map Content
+
+    /// The stops inside the visible map area, with half a screen of margin on
+    /// each side so short pans don't show stops popping in. Before the first
+    /// camera update, all stops are drawn.
+    private var visibleStops: [StopWithColor] {
+        let stops = viewModel?.stops ?? []
+        guard let region = visibleRegion else { return stops }
+        let maxLatOffset = region.span.latitudeDelta // half a screen + half a screen of margin
+        let maxLonOffset = region.span.longitudeDelta
+        let center = region.center
+        return stops.filter { stop in
+            abs(stop.coordinate.latitude - center.latitude) <= maxLatOffset
+                && abs(stop.coordinate.longitude - center.longitude) <= maxLonOffset
+        }
+    }
     
     private var mapContent: some View {
         ZStack {
@@ -190,9 +208,12 @@ struct ContentView: View {
                 // Stop annotations (color-coded by route)
                 // Names show only at close zoom. MapKit draws the title under
                 // the dot and hides titles that would overlap.
-                ForEach(viewModel?.stops ?? []) { stopWithColor in
+                // Only stops on screen are drawn: hundreds of hosted views
+                // make panning slow. The title never changes, so crossing the
+                // zoom level only shows or hides titles; no marker is rebuilt.
+                ForEach(visibleStops) { stopWithColor in
                     Annotation(
-                        showsStopNames ? StopLabel.shortName(stopWithColor.name) : "",
+                        StopLabel.shortName(stopWithColor.name),
                         coordinate: stopWithColor.coordinate
                     ) {
                         StopAnnotationView(
@@ -210,6 +231,7 @@ struct ContentView: View {
                         }
                     }
                 }
+                .annotationTitles(showsStopNames ? .automatic : .hidden)
 
                 // Bus vehicle annotations with route colors
                 ForEach(viewModel?.enrichedVehicles ?? []) { vehicle in
@@ -235,6 +257,7 @@ struct ContentView: View {
             .onMapCameraChange(frequency: .onEnd) { context in
                 let show = StopLabel.isCloseZoom(context.region)
                 if show != showsStopNames { showsStopNames = show }
+                visibleRegion = context.region
             }
             // The location button and compass are Link's own controls in the
             // top row, in the same glass as the others. No scale bar: riders
@@ -248,24 +271,20 @@ struct ContentView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                // The "find" cluster, where the thumb is: favorite route
-                // chips, then the search bar, right above the tab bar. The
-                // search bar has a fixed height whether or not a place is
-                // pinned, so clearing the pin never moves the camera.
-                VStack(spacing: 0) {
-                if let viewModel {
-                    FavoriteRouteChips(viewModel: viewModel)
-                }
+                // A short search pill, centered right above the tab bar where
+                // the thumb is. It covers little of the map. Its height is
+                // fixed whether or not a place is pinned, so clearing the pin
+                // never moves the camera.
                 MapSearchBar(
                     place: searchedPlace,
                     onSearch: { showingSearch = true },
                     onShowPlace: { if let searchedPlace { showSearchedPlace(searchedPlace) } },
                     onClearPlace: clearSearchedPlace
                 )
-                .padding(.horizontal, 32)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Space.xxxl)
                 .padding(.top, Space.xs)
                 .padding(.bottom, Space.sm)
-                }
             }
             .overlay(alignment: .top) {
                 // Alerts banner as overlay - slides in/out as notification
@@ -391,22 +410,26 @@ struct ContentView: View {
     
     // MARK: - UI Components
     
-    /// The one control row over the map, like Apple Maps. Leading: what is
-    /// going on (alerts, then the hidden-routes chip while routes are
-    /// hidden). Trailing: the map tools (my location, and the compass under
+    /// The one control row over the map, like Apple Maps. Leading: the
+    /// hidden-routes chip while routes are hidden, then "All" and the
+    /// favorite route chips. Service alerts live in the Routes tab; the
+    /// banner still slides in over this row when there is news. Trailing: the map tools (my location, and the compass under
     /// it only while the map is rotated). Every control is 44 pt high.
     ///
     /// There is no "updated 3s ago" pill: a ticking clock is noise while data
     /// is live, and `MapStatusNotice` says so when it is not.
     private var statusBar: some View {
         HStack(alignment: .top, spacing: Space.sm) {
-            alertsButton
-                .fixedSize()
-
             if viewModel?.isRouteFilterActive == true {
                 activeFilterChip
                     .fixedSize()
                     .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
+            }
+
+            // "All" and the favorite routes, at the top where the eye starts.
+            // The row scrolls sideways when there are many favorites.
+            if let viewModel {
+                FavoriteRouteChips(viewModel: viewModel)
             }
 
             Spacer(minLength: 0)
@@ -535,36 +558,6 @@ struct ContentView: View {
         .accessibilityShowsLargeContentViewer {
             Label(filterChipTitle, systemImage: "line.3.horizontal.decrease")
         }
-    }
-
-    /// Opens Service Alerts. With alerts: the top severity's icon and color
-    /// and the count. Without: a quiet check and no number, because "0" is
-    /// a code, not news.
-    private var alertsButton: some View {
-        let count = alertsService.activeAlertCount
-        let top = alertsService.alerts.filter(\.isActive).sortedBySeverity().first
-        return Button {
-            showingAlertsSheet = true
-        } label: {
-            HStack(spacing: Space.sm) {
-                Image(systemName: top?.level.icon ?? "checkmark.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(top?.level.color ?? Color.secondary)
-
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                }
-            }
-            .padding(.horizontal, Space.md)
-            .frame(minWidth: 44, minHeight: 44)
-            .floatingControl(in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityLabel(count == 0 ? "Service alerts, none" : "Service alerts, \(count) active")
     }
 
     /// Removes the searched place's pin and rings. The camera stays where

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The search field at the bottom of the map, above the tab bar, where a
-/// thumb reaches it (the Apple Maps pattern).
+/// The search pill at the bottom center of the map, above the tab bar, where
+/// a thumb reaches it. It is short ("Search") so it hides little of the map.
 ///
 /// It is a button styled as a field: tapping it opens `SearchSheet`, which
 /// holds the real, focused search field. After a place search, the bar shows
@@ -15,6 +15,7 @@ struct MapSearchBar: View {
     let onClearPlace: () -> Void
 
     @ScaledMetric(relativeTo: .body) private var minHeight = 48
+    @ScaledMetric(relativeTo: .body) private var maxPlaceWidth = 260
 
     var body: some View {
         HStack(spacing: 0) {
@@ -38,7 +39,7 @@ struct MapSearchBar: View {
                 .accessibilityLabel("Clear \(place.name)")
             } else {
                 Button(action: onSearch) {
-                    label(icon: "magnifyingglass", text: Self.placeholder, isPlaceholder: true)
+                    label(icon: "magnifyingglass", text: "Search", isPlaceholder: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Search")
@@ -47,6 +48,8 @@ struct MapSearchBar: View {
             }
         }
         .frame(minHeight: minHeight)
+        // Hugs its content instead of filling the row.
+        .fixedSize()
         // Same surface as every control over the map. The map is muted, so
         // route lines no longer fight the text behind the glass.
         .floatingControl(in: Capsule())
@@ -64,14 +67,15 @@ struct MapSearchBar: View {
                 .foregroundStyle(isPlaceholder ? Color.secondary : Color.brand)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.body)
-                .foregroundStyle(isPlaceholder ? .secondary : .primary)
+                .font(.body.weight(isPlaceholder ? .medium : .regular))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
-            Spacer(minLength: 0)
+                // A long place name stops here and ends in "…".
+                .frame(maxWidth: maxPlaceWidth, alignment: .leading)
         }
-        .padding(.leading, 16)
-        .padding(.trailing, isPlaceholder ? 16 : 4)
-        .frame(maxWidth: .infinity, minHeight: minHeight)
+        .padding(.leading, 18)
+        .padding(.trailing, isPlaceholder ? 20 : 4)
+        .frame(minHeight: minHeight)
         .contentShape(Capsule())
     }
 }
