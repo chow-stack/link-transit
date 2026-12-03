@@ -66,6 +66,7 @@ struct LinkApp: App {
 
 private struct AppRootView: View {
     @Environment(OnboardingStore.self) private var onboardingStore
+    @Environment(DataSyncService.self) private var dataSyncService
 
     var body: some View {
         Group {
@@ -78,6 +79,13 @@ private struct AppRootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.35), value: onboardingStore.needsOnboarding)
+        // Load buses and stops while a new rider reads the welcome screen,
+        // so the map is ready when they tap Continue.
+        .task {
+            if onboardingStore.needsOnboarding {
+                await dataSyncService.initialize()
+            }
+        }
     }
 }
 

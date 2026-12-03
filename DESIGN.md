@@ -204,6 +204,11 @@ Link is flat on the canvas and uses glass only over the map.
 - **Sheet:** a system `List`, one section per bus system (IU Campus Bus first), most severe first. Row: icon, kind word (Footnote, status color), headline (Body), and when it applies (Footnote). A row opens the full alert: kind, headline (Title 3), bus system, when, the agency's text, and its link. The sheet background is solid `Color.canvas`, not glass.
 - **Times** in plain words: "Until May 8 at 11:55 PM", "Starts …", "Until further notice". No time line when the feed gives no dates.
 
+### Onboarding
+One welcome screen, one tap. It names what Link is (IU Campus Bus and Bloomington Transit, live in one app), lists three things it does as Apple-style feature rows, and tells the rider the location prompt comes next. Continue opens the map, and iOS shows its location prompt over it. Notifications are asked for later, when the rider saves their first alert. No Skip, Back or page dots: there is nothing to skip. Bus data loads behind this screen, so the map is ready when it opens. At accessibility text sizes the art is hidden and the text scrolls above a pinned Continue.
+
+The map opens on IU's campus core, not the whole county. It moves to the rider only when they are within 25 km of campus.
+
 ### Stop details sheet
 *Character: the answer first. A student opens it to learn "when is my bus?", so arrivals start right under the stop.*
 - **Order:** toolbar (heart and bell leading; Directions and ✕ trailing; heart, bell and ✕ in the primary color, the heart turns pink and the bell blue when set), then the stop name (Title 2 bold) with its bus systems (Subheadline, secondary), then the route chips, then "Arrivals Today", then the Full Schedule row. Nothing sits between the chips and the arrivals.

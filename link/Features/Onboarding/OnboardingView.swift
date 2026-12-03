@@ -1,286 +1,163 @@
 import SwiftUI
 import CoreLocation
 
+/// The first-run welcome: one screen, one tap.
+///
+/// A new rider is often at a stop with a bus on the way, so the guide stays
+/// out of their way. It says what Link does (IU Campus Bus and Bloomington
+/// Transit in one place), explains the location prompt that comes next, and
+/// opens the map. Notifications are asked for later, when the rider saves
+/// their first alert. Bus data loads behind this screen (`AppRootView`).
 struct OnboardingView: View {
     @Environment(LocationManager.self) private var locationManager
     @Environment(OnboardingStore.self) private var onboardingStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    @State private var page: Page = .welcome
-    @State private var artworkIsVisible = false
-
-    private enum Page: Int, CaseIterable {
-        case welcome
-        case location
-        case alerts
-    }
+    @State private var isVisible = false
 
     var body: some View {
         GeometryReader { geometry in
-            let horizontalPadding = max(20, min(32, geometry.size.width * 0.065))
             let compactHeight = geometry.size.height < 700
-            let artworkHeight = min(compactHeight ? 190 : 280, geometry.size.height * 0.34)
+            // The art is a welcome, not content: it gives way to text on
+            // small screens and at accessibility text sizes.
+            let showsArtwork = !typeSize.isAccessibilitySize && geometry.size.height >= 640
+            let artworkHeight = min(compactHeight ? 150 : 210, geometry.size.height * 0.24)
 
-            ZStack {
-                Color.canvas
-                    .ignoresSafeArea()
-
-                VStack(spacing: 0) {
-                    header(horizontalPadding: horizontalPadding)
-
-                    TabView(selection: $page) {
-                        onboardingPage(
-                            page: .welcome,
-                            imageName: "OnboardingWelcome",
-                            title: "Ride with confidence",
-                            message: "See buses, stops, and arrival times in one place.",
-                            horizontalPadding: horizontalPadding,
-                            artworkHeight: artworkHeight,
-                            compactHeight: compactHeight
-                        )
-
-                        onboardingPage(
-                            page: .location,
-                            imageName: "OnboardingLocation",
-                            title: "Find stops nearby",
-                            message: "Use your location to start the map near you.",
-                            horizontalPadding: horizontalPadding,
-                            artworkHeight: artworkHeight,
-                            compactHeight: compactHeight
-                        )
-
-                        onboardingPage(
-                            page: .alerts,
-                            imageName: "OnboardingAlerts",
-                            title: "Know when to leave",
-                            message: "Set an alert for your stop and choose when to be notified.",
-                            note: "We ask for notifications when you save your first alert.",
-                            horizontalPadding: horizontalPadding,
-                            artworkHeight: artworkHeight,
-                            compactHeight: compactHeight
-                        )
+            ScrollView {
+                VStack(spacing: compactHeight ? Space.xl : Space.xxxl) {
+                    if showsArtwork {
+                        Image("OnboardingWelcome")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: 420, maxHeight: artworkHeight)
+                            .accessibilityHidden(true)
+                            .padding(.top, compactHeight ? Space.lg : Space.xxxl)
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                    .animation(reduceMotion ? nil : .snappy(duration: 0.45), value: page)
 
-                    footer(horizontalPadding: horizontalPadding)
-                }
-            }
-        }
-        .onAppear {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.65, dampingFraction: 0.82)) {
-                artworkIsVisible = true
-            }
-        }
-        .onChange(of: page) { _, _ in
-            guard !reduceMotion else { return }
-            artworkIsVisible = false
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.82).delay(0.04)) {
-                artworkIsVisible = true
-            }
-        }
-        .onChange(of: locationManager.authorizationStatus) { oldStatus, newStatus in
-            guard page == .location,
-                  oldStatus == .notDetermined,
-                  newStatus != .notDetermined else { return }
-            advance(to: .alerts)
-        }
-    }
-
-    private func header(horizontalPadding: CGFloat) -> some View {
-        HStack {
-            Spacer()
-
-            Button("Skip") {
-                finish()
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-            .accessibilityHint("Closes the introduction")
-        }
-        .padding(.horizontal, horizontalPadding)
-        .padding(.top, 4)
-        .frame(minHeight: 52)
-    }
-
-    private func onboardingPage(
-        page pageValue: Page,
-        imageName: String,
-        title: String,
-        message: String,
-        note: String? = nil,
-        horizontalPadding: CGFloat,
-        artworkHeight: CGFloat,
-        compactHeight: Bool
-    ) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: compactHeight ? 18 : 28) {
-                Spacer(minLength: compactHeight ? 4 : 16)
-
-                Image(imageName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 520, maxHeight: artworkHeight)
-                    .scaleEffect(artworkIsVisible && page == pageValue ? 1 : 0.94)
-                    .offset(y: artworkIsVisible && page == pageValue ? 0 : 12)
-                    .opacity(artworkIsVisible && page == pageValue ? 1 : 0)
-                    .animation(
-                        reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.82),
-                        value: artworkIsVisible
-                    )
-                    .accessibilityHidden(true)
-
-                VStack(spacing: compactHeight ? 10 : 14) {
-                    Text(title)
-                        .scaledFont(size: compactHeight ? 29 : 32, weight: .bold, design: .rounded, relativeTo: .largeTitle)
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.center)
-
-                    Text(message)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(3)
-                        .frame(maxWidth: 360)
-
-                    if let note {
-                        Text(note)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(Color.brand)
+                    VStack(spacing: Space.md) {
+                        Text("Welcome to Link")
+                            .scaledFont(size: compactHeight ? 30 : 34, weight: .bold, design: .rounded, relativeTo: .largeTitle)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: 330)
-                            .padding(.top, 2)
-                    }
-                }
+                            .accessibilityAddTraits(.isHeader)
 
-                Spacer(minLength: compactHeight ? 8 : 16)
+                        Text("IU Campus Bus and Bloomington Transit, live in one app.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 340)
+                    }
+                    .padding(.top, showsArtwork ? 0 : Space.xxxl)
+
+                    VStack(alignment: .leading, spacing: compactHeight ? Space.lg : Space.xxl) {
+                        FeatureRow(
+                            systemImage: "bus.fill",
+                            title: "Live buses",
+                            message: "Watch every IU and BT bus move on the map."
+                        )
+                        FeatureRow(
+                            systemImage: "clock.fill",
+                            title: "Next arrivals",
+                            message: "Tap a stop to see when the next bus comes."
+                        )
+                        FeatureRow(
+                            systemImage: "bell.badge.fill",
+                            title: "Leave on time",
+                            message: "Set an alert, and Link tells you before your bus gets close."
+                        )
+                    }
+                    .frame(maxWidth: 420, alignment: .leading)
+                }
+                .padding(.horizontal, Space.xxxl)
+                .padding(.bottom, Space.xl)
+                .frame(maxWidth: .infinity)
+                .opacity(isVisible ? 1 : 0)
+                .offset(y: isVisible || reduceMotion ? 0 : 12)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, horizontalPadding)
+            .scrollBounceBehavior(.basedOnSize)
+            .safeAreaInset(edge: .bottom) {
+                footer
+            }
         }
-        .tag(pageValue)
-        .accessibilityElement(children: .contain)
+        .background(Color.canvas.ignoresSafeArea())
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.85)) {
+                isVisible = true
+            }
+        }
     }
 
-    private func footer(horizontalPadding: CGFloat) -> some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 8) {
-                ForEach(Page.allCases, id: \.rawValue) { item in
-                    Capsule()
-                        .fill(item == page ? Color.brand : Color.secondary.opacity(0.22))
-                        .frame(width: item == page ? 24 : 8, height: 8)
-                        .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: page)
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Page \(page.rawValue + 1) of \(Page.allCases.count)")
-
-            HStack(spacing: 12) {
-                if page != .welcome {
-                    Button("Back", action: goBack)
-                        .font(.body.weight(.semibold))
+    private var footer: some View {
+        VStack(spacing: Space.lg) {
+            if asksForLocation {
+                Label {
+                    Text("Next, Link asks for your location so the map opens on the stops near you.")
+                } icon: {
+                    Image(systemName: "location.fill")
                         .foregroundStyle(Color.brand)
-                        .frame(minWidth: 86, minHeight: 54)
-                        .padding(.horizontal, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color.brand.opacity(0.10))
-                        )
-                        .buttonStyle(OnboardingPressStyle(reduceMotion: reduceMotion))
                 }
-
-                Button(action: primaryAction) {
-                    Text(primaryButtonTitle)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .padding(.horizontal, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color.brand)
-                                .shadow(color: Color.brand.opacity(0.22), radius: 12, y: 6)
-                        )
-                }
-                .buttonStyle(OnboardingPressStyle(reduceMotion: reduceMotion))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 420, alignment: .leading)
             }
 
-            Group {
-                if page == .location && locationManager.authorizationStatus == .notDetermined {
-                    Button("Not Now") {
-                        advance(to: .alerts)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 88, minHeight: 44)
-                    .contentShape(Rectangle())
-                } else {
-                    Color.clear
-                        .frame(height: 44)
-                        .accessibilityHidden(true)
-                }
+            Button(action: finish) {
+                Text("Continue")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: 420, minHeight: 50)
             }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .tint(Color.brand)
         }
-        .padding(.horizontal, horizontalPadding)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
+        .padding(.horizontal, Space.xxxl)
+        .padding(.top, Space.md)
+        .padding(.bottom, Space.sm)
+        .background(Color.canvas)
     }
 
-    private var primaryButtonTitle: String {
-        switch page {
-        case .welcome:
-            return "Continue"
-        case .location:
-            return locationManager.authorizationStatus == .notDetermined ? "Use My Location" : "Continue"
-        case .alerts:
-            return "Open Map"
-        }
+    private var asksForLocation: Bool {
+        locationManager.authorizationStatus == .notDetermined
     }
 
-    private func primaryAction() {
-        switch page {
-        case .welcome:
-            advance(to: .location)
-        case .location:
-            if locationManager.authorizationStatus == .notDetermined {
-                locationManager.requestPermission()
-            } else {
-                advance(to: .alerts)
-            }
-        case .alerts:
-            finish()
-        }
-    }
-
-    private func goBack() {
-        guard let previousPage = Page(rawValue: page.rawValue - 1) else { return }
-        advance(to: previousPage)
-    }
-
-    private func advance(to newPage: Page) {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.45)) {
-            page = newPage
-        }
-    }
-
+    /// Opens the map. On first run iOS shows its location prompt over the
+    /// map, so the rider sees where the answer applies, and either answer
+    /// keeps them on the map.
     private func finish() {
+        if asksForLocation {
+            locationManager.requestPermission()
+        }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
             onboardingStore.complete()
         }
     }
 }
 
-private struct OnboardingPressStyle: ButtonStyle {
-    let reduceMotion: Bool
+/// One thing Link does: a symbol, a short title, and one sentence.
+private struct FeatureRow: View {
+    let systemImage: String
+    let title: String
+    let message: String
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+    @ScaledMetric(relativeTo: .title2) private var iconWidth: CGFloat = 36
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.lg) {
+            Image(systemName: systemImage)
+                .font(.title2)
+                .foregroundStyle(Color.brand)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(title)
+                    .font(.headline)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

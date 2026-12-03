@@ -91,15 +91,31 @@ class DataSyncService {
     
     // Track initialization state
     private var isInitialized = false
-    
+    /// The load in progress, so a second caller waits for it instead of
+    /// loading again. The app starts the load during onboarding, and the map
+    /// asks for it again when it appears.
+    private var initializationTask: Task<Void, Never>?
+
     init() {}
-    
+
     /// Initialize service by loading static data
     /// Idempotent: skips if already initialized to prevent reloading static data and restarting refresh cycle
     /// Static data loads synchronously, then realtime refresh starts in background without blocking
     func initialize() async {
         // Skip if already initialized
         guard !isInitialized else { return }
+        if let initializationTask {
+            await initializationTask.value
+            return
+        }
+        let task = Task { await loadStaticDataAndStartRefresh() }
+        initializationTask = task
+        await task.value
+        // Cleared so a failed load can be tried again.
+        initializationTask = nil
+    }
+
+    private func loadStaticDataAndStartRefresh() async {
 
         // Start the realtime network downloads immediately, in parallel with
         // static decoding below, instead of only after static data is ready.

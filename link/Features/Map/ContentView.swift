@@ -14,7 +14,9 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: MapViewModel?
     @Environment(MapNavigationService.self) private var mapNavigationService
-    @State private var cameraPosition: MapCameraPosition = .automatic
+    /// Opens on IU's campus core, not on every stop in the county, so a new
+    /// rider without location sees readable stops they know.
+    @State private var cameraPosition: MapCameraPosition = .region(Self.campusRegion)
     @State private var hasInitiallyPositioned = false
     @State private var showingAlertsSheet = false
     /// The map's live heading, for the compass. A separate observable
@@ -642,10 +644,25 @@ struct ContentView: View {
     /// the blue dot and its heading cone stay live as the user moves.
     private func positionMapAtCurrentLocationIfNeeded() {
         guard !hasInitiallyPositioned, let location = locationManager.userLocation else { return }
+        hasInitiallyPositioned = true
+        // A rider far from Bloomington (at home over break, say) would see
+        // an empty map, so the map stays on campus.
+        let campus = CLLocation(latitude: Self.campusRegion.center.latitude, longitude: Self.campusRegion.center.longitude)
+        let here = CLLocation(latitude: location.latitude, longitude: location.longitude)
+        guard here.distance(from: campus) < Self.serviceAreaRadius else { return }
         let span = MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
         cameraPosition = .region(MKCoordinateRegion(center: location, span: span))
-        hasInitiallyPositioned = true
     }
+
+    /// Indiana Memorial Union to Wells Library, with downtown at the edge.
+    private static let campusRegion = MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 39.1690, longitude: -86.5200),
+        span: MKCoordinateSpan(latitudeDelta: 0.025, longitudeDelta: 0.025)
+    )
+
+    /// Farther than this from campus, the first camera stays on campus.
+    /// Wide enough to cover every Bloomington Transit route.
+    private static let serviceAreaRadius: CLLocationDistance = 25_000
 
     /// Runs after the search sheet closes: move the map and open a stop.
     private func runPendingSearchPick() {
