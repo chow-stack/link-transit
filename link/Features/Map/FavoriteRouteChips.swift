@@ -66,7 +66,7 @@ struct FavoriteRouteChips: View {
     /// Unselected: a glass chip with the route number in the primary color
     /// and a dot in the route color, so dark route colors (navy, maroon)
     /// stay readable on a dark map. Selected: filled with the route color,
-    /// like the route badge. A route with no buses now is dimmed.
+    /// like the route badge, with the dot in the text color. A route with no buses now is dimmed.
     private func chip(
         title: String,
         color: Color?,
@@ -78,11 +78,14 @@ struct FavoriteRouteChips: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: Space.xs + Space.xxs) {
-                if let color, !isSelected {
+                // The dot stays in both states, so the chip keeps its width
+                // and the number never slides when the chip is picked.
+                // Selected, it takes the text color on the route-color fill.
+                if let color {
                     Circle()
-                        .fill(color)
+                        .fill(isSelected ? textOnColor : color)
                         .frame(width: 8, height: 8)
-                        .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 0.5))
+                        .overlay(Circle().stroke(.white.opacity(isSelected ? 0 : 0.6), lineWidth: 0.5))
                 }
                 Text(title)
                     .font(.routeNumber(compact: false))
@@ -91,13 +94,17 @@ struct FavoriteRouteChips: View {
             }
             .padding(.horizontal, Space.md + Space.xxs)
             .frame(minWidth: 44, minHeight: 36)
+            // Always present, faded in and out, so the fill cross-fades
+            // instead of popping in.
             .background {
-                if isSelected {
-                    Capsule().fill(color ?? Color.brand)
-                }
+                Capsule()
+                    .fill(color ?? Color.brand)
+                    .opacity(isSelected ? 1 : 0)
             }
             .floatingControl(in: Capsule())
             .opacity(isRunning || isSelected ? 1 : 0.7)
+            // Animate this chip only, not the map content the pick changes.
+            .animation(.easeInOut(duration: 0.2), value: isSelected)
             // Keep a 44 pt tall tap target around the 36 pt chip.
             .padding(.vertical, Space.xs)
             .contentShape(Rectangle())

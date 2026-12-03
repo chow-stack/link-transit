@@ -194,7 +194,7 @@ Link is flat on the canvas and uses glass only over the map.
 
 ### Favorite route chips (map)
 - In the top control row, after the hidden-routes chip, only when the rider has favorite routes. The row scrolls sideways and clips before the location button. "All", then one chip per favorite route; a tap shows only that route.
-- **Unselected:** glass capsule, route number in the primary color with a dot in the route color, so dark route colors (navy, maroon) stay readable on a dark map. **Selected:** filled with the route color, text white or black by contrast (`Color.readableText(onHex:)`), like the route badge. A route with no buses now is dimmed. 36pt visual height, 44pt tap target.
+- **Unselected:** glass capsule, route number in the primary color with a dot in the route color, so dark route colors (navy, maroon) stay readable on a dark map. **Selected:** filled with the route color, text white or black by contrast (`Color.readableText(onHex:)`), like the route badge; the dot stays and takes the text color, so the chip keeps its width. The fill fades in over 0.2s and nothing moves. A route with no buses now is dimmed. 36pt visual height, 44pt tap target.
 
 ### Service alerts
 *Character: news only when there is news.*
