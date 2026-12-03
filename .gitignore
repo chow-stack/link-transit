@@ -34,3 +34,6 @@ buildServer.json
 *.pem
 *.pfx
 *.provisionprofile
+
+# Local design notes (kept on this Mac, not on GitHub)
+DESIGN.md
